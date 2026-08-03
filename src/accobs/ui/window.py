@@ -1,13 +1,10 @@
 """Keyboard-first scrub window. The slider IS the instrument."""
-import logging
-
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (QLabel, QMainWindow, QSlider, QVBoxLayout,
                                QWidget)
 
 from accobs.scrub.controller import Controller
-
-logger = logging.getLogger(__name__)
 
 _SLIDER_STEPS = 1000
 
@@ -30,6 +27,8 @@ class MainWindow(QMainWindow):
 
         self._status = QLabel("— gap —")
         self._status.setAccessibleName("Spans under cursor")
+        self._status.setAccessibleDescription(
+            "Lists the spans playing at the current scrub position, or a gap")
         self._status.setWordWrap(True)
 
         layout = QVBoxLayout()
@@ -54,6 +53,6 @@ class MainWindow(QMainWindow):
             text = "— gap —"
         self._status.setText(text)
 
-    def closeEvent(self, event) -> None:
+    def closeEvent(self, event: QCloseEvent) -> None:
         self._controller.close()
         super().closeEvent(event)
