@@ -1,39 +1,7 @@
 """Unit tests for instrument voice construction against a recording fake pyo."""
 from accobs.sound.instruments import build_voice
 from accobs.sound.mapping import Instrument, Note
-
-
-class FakeNode:
-    def __init__(self, kind, **kwargs):
-        self.kind = kind
-        self.kwargs = kwargs
-        self.played = False
-        self.stopped = False
-        self.outed = False
-
-    def play(self):
-        self.played = True
-        return self
-
-    def stop(self):
-        self.stopped = True
-        return self
-
-    def out(self):
-        self.outed = True
-        return self
-
-
-class FakePyo:
-    def __init__(self):
-        self.created: list[FakeNode] = []
-
-    def __getattr__(self, kind):
-        def factory(*args, **kwargs):
-            node = FakeNode(kind, args=args, **kwargs)
-            self.created.append(node)
-            return node
-        return factory
+from fake_pyo import FakePyo
 
 
 def note(instrument, error=False, pan=0.0):

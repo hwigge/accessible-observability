@@ -4,6 +4,7 @@ import os
 import time
 from typing import Protocol
 
+from accobs.sound.instruments import InstrumentVoice, build_voice
 from accobs.sound.mapping import Gesture, Note
 
 logger = logging.getLogger(__name__)
@@ -34,11 +35,8 @@ class SilentEngine:
 
 
 _VOICE_AMP = 0.15
-_RAMP_S = 0.02
 _RELEASE_HOLD_S = 0.1
-# LFO waveform types per instrument slot: triangle, saw-up, square, modulated sine
-_LFO_TYPES = (3, 0, 2, 7)
-_MINOR_SECOND = 2 ** (1 / 12)
+CONTEXT_AMP = 0.25
 _PREFERRED_DEVICES = ("pipewire", "pulse")
 
 
@@ -70,9 +68,10 @@ class PyoEngine:
 
     def __init__(self) -> None:
         # Deferred import: everything else in accobs must work without pyo installed.
-        from pyo import LFO, Server, SigTo, pa_get_output_devices
+        from pyo import Server, pa_get_output_devices
+        import pyo as pyo_mod
 
-        self._LFO, self._SigTo = LFO, SigTo
+        self._pyo = pyo_mod
         self._server = Server(duplex=0)
         names, indexes = pa_get_output_devices()
         index = _select_output_device(os.environ.get("ACCOBS_AUDIO_DEVICE"), names, indexes)
@@ -81,53 +80,58 @@ class PyoEngine:
             self._server.setOutputDevice(index)
         self._server.boot()
         self._server.start()
-        self._playing: dict[str, tuple[Note, tuple[object, ...]]] = {}
-        self._released: list[tuple[float, tuple[object, ...]]] = []
+        self._playing: dict[str, tuple[Note, InstrumentVoice]] = {}
+        self._context: dict[str, tuple[Note, InstrumentVoice]] = {}
+        self._released: list[tuple[float, InstrumentVoice]] = []
+        # Reverb bus: ~15% wet, fed from the server's own output.
+        self._verb = pyo_mod.Freeverb(pyo_mod.Input(chnl=[0, 1]), size=0.8,
+                                       damp=0.6, bal=1.0, mul=0.15).out()
 
-    def update(self, voices: frozenset[Note]) -> None:
-        now = time.monotonic()
-        self._released = [(t, nodes) for t, nodes in self._released
-                           if now - t < _RELEASE_HOLD_S]
-        wanted = {v.span_id: v for v in voices}
-        for span_id, (voice, nodes) in list(self._playing.items()):
-            if span_id not in wanted or wanted[span_id] != voice:
+    def update(self, notes: frozenset[Note]) -> None:
+        self._purge_released()
+        wanted = {n.span_id: n for n in notes}
+        for span_id, (note, voice) in list(self._playing.items()):
+            if span_id not in wanted or wanted[span_id] != note:
                 del self._playing[span_id]
-                self._release(nodes)
-        for span_id, v in wanted.items():
+                self._release_voice(voice, hold_s=_RELEASE_HOLD_S)
+        for span_id, note in wanted.items():
             if span_id not in self._playing:
-                self._playing[span_id] = (v, self._start_voice(v))
-
-    def _release(self, nodes: tuple[object, ...]) -> None:
-        # Ramp amplitude to 0 via SigTo, but keep the nodes referenced for
-        # _RELEASE_HOLD_S so the ramp finishes before pyo's refcounting
-        # reclaims them (dropping the reference immediately would click).
-        for node in nodes:
-            node.mul.value = 0
-        self._released.append((time.monotonic(), nodes))
-
-    def _start_voice(self, v: Note) -> tuple[object, ...]:
-        amp = self._SigTo(0, time=_RAMP_S)
-        osc = self._LFO(freq=v.freq, type=_LFO_TYPES[int(v.instrument) % len(_LFO_TYPES)],
-                        sharp=0.6, mul=amp).out()
-        amp.value = _VOICE_AMP
-        nodes = [osc]
-        if v.error:
-            amp2 = self._SigTo(0, time=_RAMP_S)
-            osc2 = self._LFO(freq=v.freq * _MINOR_SECOND,
-                             type=_LFO_TYPES[int(v.instrument) % len(_LFO_TYPES)],
-                             sharp=0.6, mul=amp2).out()
-            amp2.value = _VOICE_AMP * 0.7
-            nodes.append(osc2)
-        return tuple(nodes)
+                voice = build_voice(self._pyo, note, sustained=True,
+                                    amp=_VOICE_AMP)
+                self._playing[span_id] = (note, voice)
 
     def play(self, gesture: Gesture) -> None:
-        logger.debug("play: %s", gesture.note.span_id)
+        self._purge_released()
+        for _, voice in self._context.values():
+            self._release_voice(voice, hold_s=_RELEASE_HOLD_S)
+        self._context.clear()
+        focus_voice = build_voice(self._pyo, gesture.note, sustained=False,
+                                  amp=_VOICE_AMP)
+        self._release_voice(focus_voice, hold_s=gesture.note.length_s + 1.0,
+                            already_released=True)
+        for note in gesture.context:
+            voice = build_voice(self._pyo, note, sustained=True,
+                                amp=_VOICE_AMP * CONTEXT_AMP)
+            self._context[note.span_id] = (note, voice)
+
+    def _release_voice(self, voice: InstrumentVoice, hold_s: float,
+                       already_released: bool = False) -> None:
+        if not already_released:
+            voice.release()
+        self._released.append((time.monotonic() + hold_s, voice))
+
+    def _purge_released(self) -> None:
+        now = time.monotonic()
+        self._released = [(t, v) for t, v in self._released if t > now]
 
     def stop(self) -> None:
         logger.info("stopping audio server")
-        for _, nodes in self._playing.values():
-            self._release(nodes)
+        for _, voice in self._playing.values():
+            voice.release()
+        for _, voice in self._context.values():
+            voice.release()
         time.sleep(_RELEASE_HOLD_S)
         self._playing.clear()
+        self._context.clear()
         self._released.clear()
         self._server.stop()
