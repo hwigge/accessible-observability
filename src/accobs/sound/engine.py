@@ -4,13 +4,13 @@ import os
 import time
 from typing import Protocol
 
-from accobs.sound.mapping import Voice
+from accobs.sound.mapping import Note
 
 logger = logging.getLogger(__name__)
 
 
 class Engine(Protocol):
-    def update(self, voices: frozenset[Voice]) -> None: ...
+    def update(self, voices: frozenset[Note]) -> None: ...
     def stop(self) -> None: ...
 
 
@@ -18,10 +18,10 @@ class SilentEngine:
     """Records updates instead of playing them. For tests and --silent."""
 
     def __init__(self) -> None:
-        self.updates: list[frozenset[Voice]] = []
+        self.updates: list[frozenset[Note]] = []
         self.stopped = False
 
-    def update(self, voices: frozenset[Voice]) -> None:
+    def update(self, voices: frozenset[Note]) -> None:
         self.updates.append(voices)
 
     def stop(self) -> None:
@@ -31,7 +31,7 @@ class SilentEngine:
 _VOICE_AMP = 0.15
 _RAMP_S = 0.02
 _RELEASE_HOLD_S = 0.1
-# LFO waveform types per timbre slot: triangle, saw-up, square, modulated sine
+# LFO waveform types per instrument slot: triangle, saw-up, square, modulated sine
 _LFO_TYPES = (3, 0, 2, 7)
 _MINOR_SECOND = 2 ** (1 / 12)
 _PREFERRED_DEVICES = ("pipewire", "pulse")
@@ -76,10 +76,10 @@ class PyoEngine:
             self._server.setOutputDevice(index)
         self._server.boot()
         self._server.start()
-        self._playing: dict[str, tuple[Voice, tuple[object, ...]]] = {}
+        self._playing: dict[str, tuple[Note, tuple[object, ...]]] = {}
         self._released: list[tuple[float, tuple[object, ...]]] = []
 
-    def update(self, voices: frozenset[Voice]) -> None:
+    def update(self, voices: frozenset[Note]) -> None:
         now = time.monotonic()
         self._released = [(t, nodes) for t, nodes in self._released
                            if now - t < _RELEASE_HOLD_S]
@@ -100,16 +100,16 @@ class PyoEngine:
             node.mul.value = 0
         self._released.append((time.monotonic(), nodes))
 
-    def _start_voice(self, v: Voice) -> tuple[object, ...]:
+    def _start_voice(self, v: Note) -> tuple[object, ...]:
         amp = self._SigTo(0, time=_RAMP_S)
-        osc = self._LFO(freq=v.freq, type=_LFO_TYPES[v.timbre % len(_LFO_TYPES)],
+        osc = self._LFO(freq=v.freq, type=_LFO_TYPES[int(v.instrument) % len(_LFO_TYPES)],
                         sharp=0.6, mul=amp).out()
         amp.value = _VOICE_AMP
         nodes = [osc]
         if v.error:
             amp2 = self._SigTo(0, time=_RAMP_S)
             osc2 = self._LFO(freq=v.freq * _MINOR_SECOND,
-                             type=_LFO_TYPES[v.timbre % len(_LFO_TYPES)],
+                             type=_LFO_TYPES[int(v.instrument) % len(_LFO_TYPES)],
                              sharp=0.6, mul=amp2).out()
             amp2.value = _VOICE_AMP * 0.7
             nodes.append(osc2)

@@ -5,7 +5,7 @@ import types
 import pytest
 
 from accobs.sound.engine import PyoEngine, _select_output_device
-from accobs.sound.mapping import Voice
+from accobs.sound.mapping import Instrument, Note
 
 
 class FakeSigTo:
@@ -64,7 +64,8 @@ def fake_pyo(monkeypatch):
 
 def test_release_holds_nodes_through_ramp(fake_pyo):
     engine = PyoEngine()
-    engine.update(frozenset({Voice("a", 220.0, 0, False)}))
+    engine.update(frozenset({Note(span_id="a", freq=220.0, instrument=Instrument.PLUCK,
+                                  length_s=0.1, pan=0.0, error=False)}))
     _, nodes = engine._playing["a"]
 
     engine.update(frozenset())  # release span "a"
@@ -76,11 +77,13 @@ def test_release_holds_nodes_through_ramp(fake_pyo):
 
 def test_changed_voice_restarts_with_new_params(fake_pyo):
     engine = PyoEngine()
-    v1 = Voice("a", 220.0, 0, False)
+    v1 = Note(span_id="a", freq=220.0, instrument=Instrument.PLUCK,
+              length_s=0.1, pan=0.0, error=False)
     engine.update(frozenset({v1}))
     _, old_nodes = engine._playing["a"]
 
-    v2 = Voice("a", 330.0, 0, False)  # same span_id, different freq
+    v2 = Note(span_id="a", freq=330.0, instrument=Instrument.PLUCK,
+              length_s=0.1, pan=0.0, error=False)  # same span_id, different freq
     engine.update(frozenset({v2}))
     new_voice, new_nodes = engine._playing["a"]
 
@@ -92,7 +95,8 @@ def test_changed_voice_restarts_with_new_params(fake_pyo):
 
 def test_unchanged_voice_does_not_restart(fake_pyo):
     engine = PyoEngine()
-    v = Voice("a", 220.0, 0, False)
+    v = Note(span_id="a", freq=220.0, instrument=Instrument.PLUCK,
+             length_s=0.1, pan=0.0, error=False)
     engine.update(frozenset({v}))
     _, nodes_before = engine._playing["a"]
 
@@ -104,7 +108,8 @@ def test_unchanged_voice_does_not_restart(fake_pyo):
 
 def test_stop_ramps_down_playing_voices_then_stops_server(fake_pyo):
     engine = PyoEngine()
-    engine.update(frozenset({Voice("a", 220.0, 0, False)}))
+    engine.update(frozenset({Note(span_id="a", freq=220.0, instrument=Instrument.PLUCK,
+                                  length_s=0.1, pan=0.0, error=False)}))
     _, nodes = engine._playing["a"]
 
     engine.stop()

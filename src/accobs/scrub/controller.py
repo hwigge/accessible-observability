@@ -1,7 +1,7 @@
 """Wires cursor movement to voice updates on an Engine."""
 from accobs.scrub.cursor import Cursor
 from accobs.sound.engine import Engine
-from accobs.sound.mapping import voices_at
+from accobs.sound.mapping import notes_at
 from accobs.trace.model import Span, Trace
 
 
@@ -43,4 +43,4 @@ class Controller:
         self._engine.stop()
 
     def _push(self) -> None:
-        self._engine.update(voices_at(self._trace, self.cursor.pos_ns))
+        self._engine.update(notes_at(self._trace, self.cursor.pos_ns))
