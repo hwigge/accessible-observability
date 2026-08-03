@@ -15,7 +15,9 @@ def test_pluck_builds_waveguide_and_plays_envelopes():
     kinds = [n.kind for n in pyo.created]
     assert "Waveguide" in kinds and "Noise" in kinds and "Pan" in kinds
     assert any(n.kind == "Adsr" and n.played for n in pyo.created)
-    assert any(n.kind == "Pan" and n.outed for n in pyo.created)
+    # Pan feeds a per-voice Freeverb, so it is not itself the terminal node.
+    assert all(not n.outed for n in pyo.created if n.kind == "Pan")
+    assert any(n.kind == "Freeverb" and n.outed for n in pyo.created)
     assert voice.nodes
 
 
@@ -71,10 +73,14 @@ def test_error_adds_detuned_copy_and_burst():
     carriers = sorted(n.kwargs["carrier"] for n in fms)
     assert abs(carriers[1] / carriers[0] - 2 ** (1 / 12)) < 1e-9
     assert "ButBP" in [n.kind for n in pyo.created]
-    # Error path panning completeness: 3 Pan nodes total (main, detuned, burst), all outed
+    # Error path panning completeness: 3 Pan nodes total (main, detuned, burst),
+    # each feeding its own Freeverb, which is the terminal (outed) node.
     pans = [n for n in pyo.created if n.kind == "Pan"]
+    verbs = [n for n in pyo.created if n.kind == "Freeverb"]
     assert len(pans) == 3
-    assert all(n.outed for n in pans)
+    assert all(not n.outed for n in pans)
+    assert len(verbs) == 3
+    assert all(n.outed for n in verbs)
 
 
 def test_pan_mapping_and_sustained_release():
@@ -83,6 +89,11 @@ def test_pan_mapping_and_sustained_release():
                         amp=0.15)
     pans = [n for n in pyo.created if n.kind == "Pan"]
     assert all(abs(n.kwargs["pan"] - 0.9) < 1e-9 for n in pans)
+    assert all(not n.outed for n in pans)  # Pan is not terminal; Freeverb is
+    verbs = [n for n in pyo.created if n.kind == "Freeverb"]
+    assert len(verbs) == len(pans)
+    assert all(n.outed for n in verbs)
+    assert all(abs(n.kwargs["bal"] - 0.15) < 1e-9 for n in verbs)
     voice.release()
     assert any(n.kind == "Adsr" and n.stopped for n in pyo.created)
     voice.release()                       # idempotent, no exception

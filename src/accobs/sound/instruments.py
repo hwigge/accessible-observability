@@ -41,8 +41,10 @@ def _one_layer(pyo, kind: Instrument, freq: float, length_s: float,
         body = pyo.FM(carrier=freq, ratio=1.4, index=6, mul=amp_env)
         nodes = [amp_env, body]
         envelopes = [amp_env]
-    panner = pyo.Pan(body, outs=2, pan=pan01).out()
+    panner = pyo.Pan(body, outs=2, pan=pan01)
+    verb = pyo.Freeverb(panner, size=0.8, damp=0.6, bal=0.15).out()
     nodes.append(panner)
+    nodes.append(verb)
     return nodes, envelopes
 
 
@@ -56,7 +58,9 @@ def build_voice(pyo, note: Note, sustained: bool, amp: float) -> InstrumentVoice
         burst_env = pyo.Adsr(0.001, 0.05, 0.0, 0.01, dur=0.06, mul=amp).play()
         burst_noise = pyo.Noise(mul=burst_env)
         burst = pyo.ButBP(burst_noise, freq=note.freq * 2, q=5)
-        burst_pan = pyo.Pan(burst, outs=2, pan=pan01).out()
-        nodes = list(nodes) + list(n2) + [burst_env, burst_noise, burst, burst_pan]
+        burst_pan = pyo.Pan(burst, outs=2, pan=pan01)
+        burst_verb = pyo.Freeverb(burst_pan, size=0.8, damp=0.6, bal=0.15).out()
+        nodes = list(nodes) + list(n2) + [burst_env, burst_noise, burst, burst_pan,
+                                          burst_verb]
         envelopes = list(envelopes) + list(e2) + [burst_env]
     return InstrumentVoice(nodes=tuple(nodes), envelopes=tuple(envelopes))

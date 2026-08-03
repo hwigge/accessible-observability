@@ -83,9 +83,6 @@ class PyoEngine:
         self._playing: dict[str, tuple[Note, InstrumentVoice]] = {}
         self._context: dict[str, tuple[Note, InstrumentVoice]] = {}
         self._released: list[tuple[float, InstrumentVoice]] = []
-        # Reverb bus: ~15% wet, fed from the server's own output.
-        self._verb = pyo_mod.Freeverb(pyo_mod.Input(chnl=[0, 1]), size=0.8,
-                                       damp=0.6, bal=1.0, mul=0.15).out()
 
     def update(self, notes: frozenset[Note]) -> None:
         self._purge_released()
