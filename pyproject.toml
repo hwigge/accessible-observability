@@ -1,0 +1,25 @@
+[project]
+name = "accessible-observability"
+version = "0.1.0"
+description = "Scrub through OTLP traces with your ears - direction-free trace sonification"
+requires-python = ">=3.10"
+dependencies = [
+    "pyo>=1.0.5",
+    "PySide6>=6.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+accobs = "accobs.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
