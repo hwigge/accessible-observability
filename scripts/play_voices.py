@@ -5,7 +5,7 @@ from accobs.sound.engine import PyoEngine
 from accobs.sound.mapping import Instrument, Note, freq_for_depth
 
 engine = PyoEngine()
-print("root alone (triangle-ish, 220 Hz)...")
+print("root alone (pluck, 220 Hz)...")
 engine.update(frozenset({Note(span_id="a", freq=freq_for_depth(0),
                               instrument=Instrument.PLUCK, length_s=1.5,
                               pan=0.0, error=False)}))

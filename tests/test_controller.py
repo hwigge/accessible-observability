@@ -103,6 +103,13 @@ def test_focus_seeks_and_plays_gesture_without_update():
     assert engine.gestures[-1].note.span_id == "b"
 
 
-def test_silent_engine_records_gestures_separately():
+def test_bump_ticks_the_engine_without_moving_the_cursor():
     engine = SilentEngine()
-    assert engine.gestures == []
+    ctl = Controller(make_trace(), engine)
+    ctl.seek(50)
+
+    ctl.bump()
+
+    assert engine.bumps == 1
+    assert ctl.cursor.pos_ns == 50
+    assert len(engine.gestures) == 0

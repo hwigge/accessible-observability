@@ -1,4 +1,8 @@
-"""Wires cursor movement to voice updates on an Engine."""
+"""Wires cursor movement and focus changes to an Engine.
+
+Scrub mode drives `engine.update` from the cursor; Navigate mode drives
+`engine.play` from the focused span and `engine.bump` from a refused move.
+"""
 from accobs.scrub.cursor import Cursor
 from accobs.sound.engine import Engine
 from accobs.sound.mapping import gesture_at, notes_at
@@ -42,6 +46,10 @@ class Controller:
     def focus(self, span: Span) -> None:
         self.cursor.seek(span.start_ns)
         self._engine.play(gesture_at(self._trace, span))
+
+    def bump(self) -> None:
+        """A move that could not be made: tick, but do not move the cursor."""
+        self._engine.bump()
 
     def close(self) -> None:
         self._engine.stop()

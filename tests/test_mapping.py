@@ -1,7 +1,7 @@
 import zlib
 
-from accobs.sound.mapping import (MAX_NOTE_S, MIN_NOTE_S, Gesture, Instrument,
-                                  Note, freq_for_depth, gesture_at,
+from accobs.sound.mapping import (MAX_NOTE_S, MIN_NOTE_S, Instrument, Note,
+                                  freq_for_depth, gesture_at,
                                   instrument_for_service, note_for_span,
                                   note_length, notes_at, pan_for_span)
 from accobs.trace.model import Span, Trace
@@ -40,6 +40,23 @@ def test_pan_maps_midpoint():
     assert abs(pan_for_span(t.span("b"), t) - 0.72) < 1e-9  # mid 95 → 0.9 → 0.72
 
 
+def test_note_for_span_wires_every_field():
+    """Every sound in the app flows through this one function."""
+    t = Trace(spans=(
+        make_span("root", 0, 10**9, depth=0, service="frontend"),
+        make_span("child", 0, 10**9, depth=1, service="payments", error=True,
+                  parent="root"),
+    ))
+    assert note_for_span(t.span("child"), t) == Note(
+        span_id="child",
+        freq=freq_for_depth(1),
+        instrument=instrument_for_service("payments"),
+        length_s=MAX_NOTE_S,                   # 1 s duration → top of the clamp
+        pan=0.0,                               # spans the whole trace → centre
+        error=True,
+    )
+
+
 def test_notes_at_and_gesture():
     t = Trace(spans=(
         make_span("root", 0, 100, depth=0, service="frontend"),
@@ -49,6 +66,7 @@ def test_notes_at_and_gesture():
     ))
     active = notes_at(t, 50)
     assert {n.span_id for n in active} == {"root", "child"}
+    assert notes_at(t, 150) == frozenset()     # past the last span: silence
     g = gesture_at(t, t.span("child"))
     assert g.note.span_id == "child" and g.note.error is True
     assert {n.span_id for n in g.context} == {"root"}

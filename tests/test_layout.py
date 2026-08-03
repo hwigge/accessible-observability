@@ -1,6 +1,6 @@
 from accobs.trace.model import Span, Trace
-from accobs.ui.layout import (GUTTER_PX, PALETTE, SpanRect, color_for_service,
-                              layout, time_to_x, tree_order)
+from accobs.ui.layout import (GUTTER_PX, PALETTE, color_for_service, layout,
+                              time_to_x, tree_order)
 
 
 def span(sid, parent, start, end, depth=0, error=False):

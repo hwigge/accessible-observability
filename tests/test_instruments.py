@@ -57,6 +57,20 @@ def test_error_burst_fixed_dur():
     assert burst_env is not None
 
 
+def test_release_s_reports_the_longest_envelope_tail():
+    """The engine holds a released voice for `release_s`; if that under-reports
+    the Adsr release the voice is freed mid-envelope and clicks."""
+    pyo = FakePyo()
+    for instrument, expected in ((Instrument.PLUCK, 0.3), (Instrument.PAD, 0.25),
+                                 (Instrument.BELL, 0.5)):
+        voice = build_voice(pyo, note(instrument), sustained=True, amp=0.15)
+        assert voice.release_s == expected
+    # the error layer's short transients must not drag the tail down
+    err = build_voice(pyo, note(Instrument.BELL, error=True), sustained=True,
+                      amp=0.15)
+    assert err.release_s == 0.5
+
+
 def test_pad_and_bell_recipes():
     for instrument, expected in ((Instrument.PAD, "MoogLP"),
                                  (Instrument.BELL, "FM")):

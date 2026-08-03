@@ -44,8 +44,16 @@ def parse_otlp(doc: dict) -> Trace:
             error=sp.get("status", {}).get("code") == _STATUS_ERROR,
             depth=_depth(sp["spanId"], parents),
         ))
+    trace = Trace(spans=tuple(spans))
+    if not trace.roots():
+        # Every span's parent is also in the document, so the parent links
+        # form a cycle. `_depth` tolerates that, but the trace has no span to
+        # start navigating from. Raising here keeps the CLI's error path.
+        raise ValueError(
+            "OTLP document has no root span: every parentSpanId resolves "
+            "inside the document (cyclic parent links)")
     logger.info("parsed %d spans", len(spans))
-    return Trace(spans=tuple(spans))
+    return trace
 
 
 def _service_name(resource: dict) -> str:
