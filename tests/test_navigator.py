@@ -54,3 +54,10 @@ def test_next_error_wraps_and_bumps_when_none():
     assert nav.next_error().span_id == "b"   # wraps back around to itself
     clean = Trace(spans=(span("r", None, 0, 10),))
     assert isinstance(Navigator(clean).next_error(), Bump)
+
+
+def test_focus_on_sets_focus_directly():
+    t = make_trace()
+    nav = Navigator(t)
+    nav.focus_on(t.span("a1"))
+    assert nav.focus.span_id == "a1"

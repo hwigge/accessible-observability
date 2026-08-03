@@ -70,6 +70,10 @@ class Navigator:
                 return self._move(s, "")
         return Bump("no-errors")
 
+    def focus_on(self, span: Span) -> Span:
+        self._focus = span
+        return span
+
     def home(self) -> Span | Bump:
         return self._move(self._trace.roots()[0], "")
 
