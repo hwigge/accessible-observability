@@ -1,5 +1,6 @@
 """Engine seam: the only boundary the audio hardware sits behind."""
 import logging
+import os
 import time
 from typing import Protocol
 
@@ -33,6 +34,30 @@ _RELEASE_HOLD_S = 0.1
 # LFO waveform types per timbre slot: triangle, saw-up, square, modulated sine
 _LFO_TYPES = (3, 0, 2, 7)
 _MINOR_SECOND = 2 ** (1 / 12)
+_PREFERRED_DEVICES = ("pipewire", "pulse")
+
+
+def _select_output_device(env: str | None, names: list, indexes: list) -> int | None:
+    """Pick a PortAudio output index.
+
+    PortAudio's ALSA 'default' frequently fails to open under PipeWire;
+    the 'pipewire'/'pulse' bridge devices are reliable and follow the
+    system default sink. An ACCOBS_AUDIO_DEVICE value (index or name
+    substring) overrides; None falls through to PortAudio's default.
+    """
+    if env is not None:
+        if env.isdigit() and int(env) in indexes:
+            return int(env)
+        for name, index in zip(names, indexes):
+            if env.lower() in name.lower():
+                return index
+        raise ValueError(
+            f"ACCOBS_AUDIO_DEVICE={env!r} matches no output device: {list(names)}")
+    for preferred in _PREFERRED_DEVICES:
+        for name, index in zip(names, indexes):
+            if name.strip().lower() == preferred:
+                return index
+    return None
 
 
 class PyoEngine:
@@ -40,10 +65,16 @@ class PyoEngine:
 
     def __init__(self) -> None:
         # Deferred import: everything else in accobs must work without pyo installed.
-        from pyo import LFO, Server, SigTo
+        from pyo import LFO, Server, SigTo, pa_get_output_devices
 
         self._LFO, self._SigTo = LFO, SigTo
-        self._server = Server(duplex=0).boot()
+        self._server = Server(duplex=0)
+        names, indexes = pa_get_output_devices()
+        index = _select_output_device(os.environ.get("ACCOBS_AUDIO_DEVICE"), names, indexes)
+        if index is not None:
+            logger.info("selecting audio output device: %s", names[indexes.index(index)])
+            self._server.setOutputDevice(index)
+        self._server.boot()
         self._server.start()
         self._playing: dict[str, tuple[Voice, tuple[object, ...]]] = {}
         self._released: list[tuple[float, tuple[object, ...]]] = []

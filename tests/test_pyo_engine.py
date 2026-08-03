@@ -4,7 +4,7 @@ import types
 
 import pytest
 
-from accobs.sound.engine import PyoEngine
+from accobs.sound.engine import PyoEngine, _select_output_device
 from accobs.sound.mapping import Voice
 
 
@@ -29,8 +29,15 @@ class FakeServer:
     def __init__(self, duplex=0):
         self.duplex = duplex
         self.stopped = False
+        self.output_device = None
+        self.calls: list[str] = []
+
+    def setOutputDevice(self, index):
+        self.output_device = index
+        self.calls.append("setOutputDevice")
 
     def boot(self):
+        self.calls.append("boot")
         return self
 
     def start(self):
@@ -40,12 +47,17 @@ class FakeServer:
         self.stopped = True
 
 
+def _fake_pa_get_output_devices():
+    return [], []
+
+
 @pytest.fixture
 def fake_pyo(monkeypatch):
     module = types.ModuleType("pyo")
     module.LFO = FakeLFO
     module.Server = FakeServer
     module.SigTo = FakeSigTo
+    module.pa_get_output_devices = _fake_pa_get_output_devices
     monkeypatch.setitem(sys.modules, "pyo", module)
     return module
 
@@ -99,3 +111,43 @@ def test_stop_ramps_down_playing_voices_then_stops_server(fake_pyo):
 
     assert nodes[0].mul.value == 0     # ramped to 0, not cut abruptly
     assert engine._server.stopped is True
+
+
+# -- _select_output_device: pure function, no fake pyo needed --
+
+_DEVICE_NAMES = ["HDA Intel PCH: ALC1220 Analog (hw:0,0)", "pulse", "pipewire", "default"]
+_DEVICE_INDEXES = [0, 1, 2, 18]
+
+
+def test_select_prefers_pipewire_over_pulse_and_others():
+    assert _select_output_device(None, _DEVICE_NAMES, _DEVICE_INDEXES) == 2
+
+
+def test_select_returns_none_when_no_bridge_device_present():
+    names = ["HDA Intel PCH: ALC1220 Analog (hw:0,0)", "default"]
+    indexes = [0, 18]
+
+    assert _select_output_device(None, names, indexes) is None
+
+
+def test_select_env_digit_returns_that_index():
+    assert _select_output_device("0", _DEVICE_NAMES, _DEVICE_INDEXES) == 0
+
+
+def test_select_env_name_substring_resolves_case_insensitively():
+    assert _select_output_device("PULSE", _DEVICE_NAMES, _DEVICE_INDEXES) == 1
+
+
+def test_select_env_matching_nothing_raises():
+    with pytest.raises(ValueError):
+        _select_output_device("nonexistent", _DEVICE_NAMES, _DEVICE_INDEXES)
+
+
+def test_engine_sets_output_device_before_boot_when_pipewire_present(monkeypatch, fake_pyo):
+    monkeypatch.delenv("ACCOBS_AUDIO_DEVICE", raising=False)
+    fake_pyo.pa_get_output_devices = lambda: (_DEVICE_NAMES, _DEVICE_INDEXES)
+
+    engine = PyoEngine()
+
+    assert engine._server.output_device == 2
+    assert engine._server.calls == ["setOutputDevice", "boot"]
