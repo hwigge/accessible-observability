@@ -1,5 +1,6 @@
 """Engine seam: the only boundary the audio hardware sits behind."""
 import logging
+import time
 from typing import Protocol
 
 from accobs.sound.mapping import Voice
@@ -28,6 +29,7 @@ class SilentEngine:
 
 _VOICE_AMP = 0.15
 _RAMP_S = 0.02
+_RELEASE_HOLD_S = 0.1
 # LFO waveform types per timbre slot: triangle, saw-up, square, modulated sine
 _LFO_TYPES = (3, 0, 2, 7)
 _MINOR_SECOND = 2 ** (1 / 12)
@@ -43,19 +45,31 @@ class PyoEngine:
         self._LFO, self._SigTo = LFO, SigTo
         self._server = Server(duplex=0).boot()
         self._server.start()
-        self._playing: dict[str, tuple[object, ...]] = {}
+        self._playing: dict[str, tuple[Voice, tuple]] = {}
+        self._released: list[tuple[float, tuple]] = []
 
-    def update(self, voices) -> None:
+    def update(self, voices: frozenset[Voice]) -> None:
+        now = time.monotonic()
+        self._released = [(t, nodes) for t, nodes in self._released
+                           if now - t < _RELEASE_HOLD_S]
         wanted = {v.span_id: v for v in voices}
-        for span_id in list(self._playing):
-            if span_id not in wanted:
-                for node in self._playing.pop(span_id):
-                    node.mul.value = 0  # ramp down via SigTo, then GC
+        for span_id, (voice, nodes) in list(self._playing.items()):
+            if span_id not in wanted or wanted[span_id] != voice:
+                del self._playing[span_id]
+                self._release(nodes)
         for span_id, v in wanted.items():
             if span_id not in self._playing:
-                self._playing[span_id] = self._start_voice(v)
+                self._playing[span_id] = (v, self._start_voice(v))
 
-    def _start_voice(self, v) -> tuple[object, ...]:
+    def _release(self, nodes: tuple) -> None:
+        # Ramp amplitude to 0 via SigTo, but keep the nodes referenced for
+        # _RELEASE_HOLD_S so the ramp finishes before pyo's refcounting
+        # reclaims them (dropping the reference immediately would click).
+        for node in nodes:
+            node.mul.value = 0
+        self._released.append((time.monotonic(), nodes))
+
+    def _start_voice(self, v: Voice) -> tuple:
         amp = self._SigTo(0, time=_RAMP_S)
         osc = self._LFO(freq=v.freq, type=_LFO_TYPES[v.timbre % len(_LFO_TYPES)],
                         sharp=0.6, mul=amp).out()
