@@ -1,0 +1,119 @@
+{
+ "resourceSpans": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "gateway"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "spans": [
+      {
+       "traceId": "t",
+       "spanId": "g",
+       "name": "POST /pay",
+       "startTimeUnixNano": "0",
+       "endTimeUnixNano": "1200000000",
+       "status": {
+        "code": 2
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "orders"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "spans": [
+      {
+       "traceId": "t",
+       "spanId": "o",
+       "name": "create-order",
+       "startTimeUnixNano": "50000000",
+       "endTimeUnixNano": "1150000000",
+       "status": {
+        "code": 2
+       },
+       "parentSpanId": "g"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "payments"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "spans": [
+      {
+       "traceId": "t",
+       "spanId": "p",
+       "name": "charge",
+       "startTimeUnixNano": "100000000",
+       "endTimeUnixNano": "1100000000",
+       "status": {
+        "code": 2
+       },
+       "parentSpanId": "o"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "bank-adapter"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "spans": [
+      {
+       "traceId": "t",
+       "spanId": "b",
+       "name": "bank-call",
+       "startTimeUnixNano": "150000000",
+       "endTimeUnixNano": "1050000000",
+       "status": {
+        "code": 2
+       },
+       "parentSpanId": "p"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -37,25 +37,41 @@ def test_empty_document_raises():
         parse_otlp({"resourceSpans": []})
 
 
-def test_cycle_safety_terminates():
-    """Cycle in parentSpanId chain (s1→s2→s1) does not hang."""
-    doc = {
+def _doc(*spans: dict) -> dict:
+    return {
         "resourceSpans": [{
             "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "svc"}}]},
-            "scopeSpans": [{"spans": [
-                {"traceId": "t1", "spanId": "s1", "parentSpanId": "s2",
-                 "startTimeUnixNano": 100, "endTimeUnixNano": 200, "status": {}},
-                {"traceId": "t1", "spanId": "s2", "parentSpanId": "s1",
-                 "startTimeUnixNano": 150, "endTimeUnixNano": 250, "status": {}},
-            ]}]
+            "scopeSpans": [{"spans": list(spans)}]
         }]
     }
-    trace = parse_otlp(doc)
+
+
+_CYCLE_SPANS = (
+    {"traceId": "t1", "spanId": "s1", "parentSpanId": "s2",
+     "startTimeUnixNano": 100, "endTimeUnixNano": 200, "status": {}},
+    {"traceId": "t1", "spanId": "s2", "parentSpanId": "s1",
+     "startTimeUnixNano": 150, "endTimeUnixNano": 250, "status": {}},
+)
+
+
+def test_cycle_safety_terminates():
+    """Cycle in parentSpanId chain (s1→s2→s1) does not hang."""
+    root = {"traceId": "t1", "spanId": "r", "startTimeUnixNano": 50,
+            "endTimeUnixNano": 300, "status": {}}
+    trace = parse_otlp(_doc(root, *_CYCLE_SPANS))
     by_id = {s.span_id: s for s in trace.spans}
-    assert len(by_id) == 2
-    # Both have parent in doc, seen set prevents revisiting; both depth == 1
+    assert len(by_id) == 3
+    # Both cycle spans have a parent in doc; seen set prevents revisiting.
     assert by_id["s1"].depth == 1
     assert by_id["s2"].depth == 1
+
+
+def test_rootless_trace_raises_instead_of_crashing_the_window():
+    """Every parentSpanId resolves in-doc, so `roots()` is empty. Raising here
+    keeps the CLI's error path; otherwise Navigator's `roots()[0]` raises
+    IndexError at window construction, outside the CLI's try/except."""
+    with pytest.raises(ValueError, match="no root span"):
+        parse_otlp(_doc(*_CYCLE_SPANS))
 
 
 def test_partial_trace_unknown_parent_adds_one():

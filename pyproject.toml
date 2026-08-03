@@ -1,6 +1,6 @@
 [project]
 name = "accessible-observability"
-version = "0.1.0"
+version = "0.2.0"
 description = "Scrub through OTLP traces with your ears - direction-free trace sonification"
 requires-python = ">=3.10"
 dependencies = [

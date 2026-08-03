@@ -89,3 +89,27 @@ def test_seek_jump_semantics_ignore_boundaries():
     ctl.seek(2504)                     # e.g. a Page/Home/End jump
 
     assert ctl.cursor.pos_ns == 2504   # lands exactly on target, no snapping
+
+
+def test_focus_seeks_and_plays_gesture_without_update():
+    engine = SilentEngine()
+    trace = make_trace()          # existing helper: spans a[0,100), b[200,300)
+    ctl = Controller(trace, engine)
+    n_updates = len(engine.updates)
+    ctl.focus(trace.span("b"))
+    assert ctl.cursor.pos_ns == 200
+    assert len(engine.updates) == n_updates          # no update pushed
+    assert len(engine.gestures) == 1
+    assert engine.gestures[-1].note.span_id == "b"
+
+
+def test_bump_ticks_the_engine_without_moving_the_cursor():
+    engine = SilentEngine()
+    ctl = Controller(make_trace(), engine)
+    ctl.seek(50)
+
+    ctl.bump()
+
+    assert engine.bumps == 1
+    assert ctl.cursor.pos_ns == 50
+    assert len(engine.gestures) == 0
