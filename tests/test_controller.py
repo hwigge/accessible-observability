@@ -36,3 +36,56 @@ def test_current_spans_matches_cursor():
     ctl = Controller(make_trace(), SilentEngine())
     ctl.seek(250)
     assert [s.name for s in ctl.current_spans()] == ["child"]
+
+
+def make_trace_with_narrow_span():
+    """A 1 ns span at 2500 inside a wider root, mirroring the
+    checkout.json fraud-check span that a coarse slider step can skip."""
+    return Trace(spans=(
+        Span(span_id="root", parent_id=None, name="root", service="s",
+             start_ns=1000, end_ns=9000, error=False, depth=0),
+        Span(span_id="narrow", parent_id="root", name="fraud-check",
+             service="s", start_ns=2500, end_ns=2501, error=False, depth=1),
+    ))
+
+
+def test_scrub_to_right_lands_on_skipped_span_start():
+    engine = SilentEngine()
+    ctl = Controller(make_trace_with_narrow_span(), engine)
+    ctl.seek(2496)
+
+    ctl.scrub_to(2504)                 # one slider step to the right
+
+    assert ctl.cursor.pos_ns == 2500
+    assert {v.span_id for v in engine.updates[-1]} == {"root", "narrow"}
+
+
+def test_scrub_to_left_lands_on_last_instant_inside_skipped_span():
+    engine = SilentEngine()
+    ctl = Controller(make_trace_with_narrow_span(), engine)
+    ctl.seek(2504)
+
+    ctl.scrub_to(2496)                 # one slider step to the left
+
+    assert ctl.cursor.pos_ns == 2500   # end_ns - 1
+    assert {v.span_id for v in engine.updates[-1]} == {"root", "narrow"}
+
+
+def test_scrub_to_with_no_boundary_in_between_behaves_like_seek():
+    engine = SilentEngine()
+    ctl = Controller(make_trace_with_narrow_span(), engine)
+    ctl.seek(1500)
+
+    ctl.scrub_to(1508)                 # no span boundary crossed
+
+    assert ctl.cursor.pos_ns == 1508
+
+
+def test_seek_jump_semantics_ignore_boundaries():
+    engine = SilentEngine()
+    ctl = Controller(make_trace_with_narrow_span(), engine)
+    ctl.seek(2496)
+
+    ctl.seek(2504)                     # e.g. a Page/Home/End jump
+
+    assert ctl.cursor.pos_ns == 2504   # lands exactly on target, no snapping

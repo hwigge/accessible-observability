@@ -45,8 +45,8 @@ class PyoEngine:
         self._LFO, self._SigTo = LFO, SigTo
         self._server = Server(duplex=0).boot()
         self._server.start()
-        self._playing: dict[str, tuple[Voice, tuple]] = {}
-        self._released: list[tuple[float, tuple]] = []
+        self._playing: dict[str, tuple[Voice, tuple[object, ...]]] = {}
+        self._released: list[tuple[float, tuple[object, ...]]] = []
 
     def update(self, voices: frozenset[Voice]) -> None:
         now = time.monotonic()
@@ -61,7 +61,7 @@ class PyoEngine:
             if span_id not in self._playing:
                 self._playing[span_id] = (v, self._start_voice(v))
 
-    def _release(self, nodes: tuple) -> None:
+    def _release(self, nodes: tuple[object, ...]) -> None:
         # Ramp amplitude to 0 via SigTo, but keep the nodes referenced for
         # _RELEASE_HOLD_S so the ramp finishes before pyo's refcounting
         # reclaims them (dropping the reference immediately would click).
@@ -69,7 +69,7 @@ class PyoEngine:
             node.mul.value = 0
         self._released.append((time.monotonic(), nodes))
 
-    def _start_voice(self, v: Voice) -> tuple:
+    def _start_voice(self, v: Voice) -> tuple[object, ...]:
         amp = self._SigTo(0, time=_RAMP_S)
         osc = self._LFO(freq=v.freq, type=_LFO_TYPES[v.timbre % len(_LFO_TYPES)],
                         sharp=0.6, mul=amp).out()
@@ -86,5 +86,9 @@ class PyoEngine:
 
     def stop(self) -> None:
         logger.info("stopping audio server")
+        for _, nodes in self._playing.values():
+            self._release(nodes)
+        time.sleep(_RELEASE_HOLD_S)
         self._playing.clear()
+        self._released.clear()
         self._server.stop()

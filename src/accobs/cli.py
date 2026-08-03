@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         trace = load_trace(path)
-    except (json.JSONDecodeError, ValueError, KeyError, OSError) as exc:
+    except (json.JSONDecodeError, ValueError, KeyError, TypeError, OSError) as exc:
         print(f"error: {path} is not a valid OTLP-JSON trace: {exc}",
               file=sys.stderr)
         return 2

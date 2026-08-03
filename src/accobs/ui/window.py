@@ -38,12 +38,18 @@ class MainWindow(QMainWindow):
         central.setLayout(layout)
         self.setCentralWidget(central)
         self._slider.setFocus()
+        self._prev_value = 0
         self._on_slider(0)
 
     def _on_slider(self, value: int) -> None:
         cur = self._controller.cursor
         span_ns = cur.end_ns - cur.start_ns
-        self._controller.seek(cur.start_ns + span_ns * value // _SLIDER_STEPS)
+        t_new = cur.start_ns + span_ns * value // _SLIDER_STEPS
+        if abs(value - self._prev_value) == 1:
+            self._controller.scrub_to(t_new)
+        else:
+            self._controller.seek(t_new)
+        self._prev_value = value
         spans = self._controller.current_spans()
         if spans:
             text = " + ".join(

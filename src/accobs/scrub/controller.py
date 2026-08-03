@@ -20,6 +20,22 @@ class Controller:
         self.cursor.seek(t_ns)
         self._push()
 
+    def scrub_to(self, t_ns: int) -> None:
+        """Seek toward t_ns, stopping at the first span boundary crossed.
+
+        A fine scrub step must not silently jump over a span shorter than
+        the step size; landing on the boundary keeps it audible.
+        """
+        t_prev = self.cursor.pos_ns
+        if t_ns > t_prev:
+            starts = [s.start_ns for s in self._trace.spans
+                      if t_prev < s.start_ns <= t_ns]
+            self.seek(min(starts) if starts else t_ns)
+        elif t_ns < t_prev:
+            ends = [s.end_ns for s in self._trace.spans
+                    if t_ns < s.end_ns <= t_prev]
+            self.seek(max(ends) - 1 if ends else t_ns)
+
     def current_spans(self) -> tuple[Span, ...]:
         return self._trace.spans_at(self.cursor.pos_ns)
 

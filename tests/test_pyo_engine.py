@@ -90,10 +90,12 @@ def test_unchanged_voice_does_not_restart(fake_pyo):
     assert nodes_after is nodes_before  # same oscillators, not restarted
 
 
-def test_stop_stops_server(fake_pyo):
+def test_stop_ramps_down_playing_voices_then_stops_server(fake_pyo):
     engine = PyoEngine()
     engine.update(frozenset({Voice("a", 220.0, 0, False)}))
+    _, nodes = engine._playing["a"]
 
     engine.stop()
 
+    assert nodes[0].mul.value == 0     # ramped to 0, not cut abruptly
     assert engine._server.stopped is True

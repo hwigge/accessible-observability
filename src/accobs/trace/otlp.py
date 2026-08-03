@@ -28,7 +28,7 @@ def parse_otlp(doc: dict) -> Trace:
     parents: dict[str, str | None] = {
         sp["spanId"]: sp.get("parentSpanId") or None for _, sp in raw
     }
-    spans = []
+    spans: list[Span] = []
     for service, sp in raw:
         start = int(sp["startTimeUnixNano"])
         end = int(sp["endTimeUnixNano"])
