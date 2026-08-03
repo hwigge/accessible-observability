@@ -4,13 +4,14 @@ import os
 import time
 from typing import Protocol
 
-from accobs.sound.mapping import Note
+from accobs.sound.mapping import Gesture, Note
 
 logger = logging.getLogger(__name__)
 
 
 class Engine(Protocol):
     def update(self, voices: frozenset[Note]) -> None: ...
+    def play(self, gesture: Gesture) -> None: ...
     def stop(self) -> None: ...
 
 
@@ -19,10 +20,14 @@ class SilentEngine:
 
     def __init__(self) -> None:
         self.updates: list[frozenset[Note]] = []
+        self.gestures: list[Gesture] = []
         self.stopped = False
 
     def update(self, voices: frozenset[Note]) -> None:
         self.updates.append(voices)
+
+    def play(self, gesture: Gesture) -> None:
+        self.gestures.append(gesture)
 
     def stop(self) -> None:
         self.stopped = True
@@ -114,6 +119,9 @@ class PyoEngine:
             amp2.value = _VOICE_AMP * 0.7
             nodes.append(osc2)
         return tuple(nodes)
+
+    def play(self, gesture: Gesture) -> None:
+        logger.debug("play: %s", gesture.note.span_id)
 
     def stop(self) -> None:
         logger.info("stopping audio server")

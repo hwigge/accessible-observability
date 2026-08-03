@@ -1,7 +1,7 @@
 """Wires cursor movement to voice updates on an Engine."""
 from accobs.scrub.cursor import Cursor
 from accobs.sound.engine import Engine
-from accobs.sound.mapping import notes_at
+from accobs.sound.mapping import gesture_at, notes_at
 from accobs.trace.model import Span, Trace
 
 
@@ -38,6 +38,10 @@ class Controller:
 
     def current_spans(self) -> tuple[Span, ...]:
         return self._trace.spans_at(self.cursor.pos_ns)
+
+    def focus(self, span: Span) -> None:
+        self.cursor.seek(span.start_ns)
+        self._engine.play(gesture_at(self._trace, span))
 
     def close(self) -> None:
         self._engine.stop()
