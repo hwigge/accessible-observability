@@ -1,0 +1,26 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "frontend"}}]},
+      "scopeSpans": [{"spans": [
+        {"traceId": "t1", "spanId": "s1", "name": "POST /checkout",
+         "startTimeUnixNano": "1000", "endTimeUnixNano": "9000",
+         "status": {"code": 1}},
+        {"traceId": "t1", "spanId": "s2", "parentSpanId": "s1", "name": "render",
+         "startTimeUnixNano": "7000", "endTimeUnixNano": "8000",
+         "status": {}}
+      ]}]
+    },
+    {
+      "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "payments"}}]},
+      "scopeSpans": [{"spans": [
+        {"traceId": "t1", "spanId": "s3", "parentSpanId": "s1", "name": "charge",
+         "startTimeUnixNano": 2000, "endTimeUnixNano": 6000,
+         "status": {"code": 2, "message": "card declined"}},
+        {"traceId": "t1", "spanId": "s4", "parentSpanId": "s3", "name": "fraud-check",
+         "startTimeUnixNano": 2500, "endTimeUnixNano": 2500,
+         "status": {"code": 1}}
+      ]}]
+    }
+  ]
+}
