@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         engine = PyoEngine()
 
     app = QApplication([])
-    window = MainWindow(Controller(trace, engine), trace_name=path.name)
+    window = MainWindow(Controller(trace, engine), trace, trace_name=path.name)
     window.show()
     return app.exec()
 

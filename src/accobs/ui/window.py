@@ -5,15 +5,24 @@ from PySide6.QtWidgets import (QLabel, QMainWindow, QSlider, QVBoxLayout,
                                QWidget)
 
 from accobs.scrub.controller import Controller
+from accobs.scrub.navigator import Navigator
+from accobs.trace.model import Span, Trace
+from accobs.ui.waterfall import Waterfall
 
 _SLIDER_STEPS = 1000
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, controller: Controller, trace_name: str) -> None:
+    def __init__(self, controller: Controller, trace: Trace,
+                 trace_name: str) -> None:
         super().__init__()
         self._controller = controller
         self.setWindowTitle(f"accessible-observability — {trace_name}")
+
+        self._navigator = Navigator(trace)
+        self._waterfall = Waterfall(trace, self._navigator, controller,
+                                    on_escape=self._focus_slider)
+        self._waterfall.focus_changed.connect(self._on_focus)
 
         self._slider = QSlider(Qt.Orientation.Horizontal)
         self._slider.setRange(0, _SLIDER_STEPS)
@@ -32,14 +41,25 @@ class MainWindow(QMainWindow):
         self._status.setWordWrap(True)
 
         layout = QVBoxLayout()
+        layout.addWidget(self._waterfall, stretch=1)
         layout.addWidget(self._slider)
         layout.addWidget(self._status)
         central = QWidget()
         central.setLayout(layout)
         self.setCentralWidget(central)
-        self._slider.setFocus()
         self._prev_value = 0
         self._on_slider(0)
+        self._waterfall.setFocus()
+
+    def _focus_slider(self) -> None:
+        self._slider.setFocus()
+
+    def _on_focus(self, span: Span) -> None:
+        duration_ms = (span.end_ns - span.start_ns) / 1e6
+        text = (f"{span.service}: {span.name} — {duration_ms:.2f} ms"
+                f"{' — ERROR' if span.error else ''}")
+        self._status.setText(text)
+        self._status.setAccessibleName(text)
 
     def _on_slider(self, value: int) -> None:
         cur = self._controller.cursor
@@ -58,6 +78,7 @@ class MainWindow(QMainWindow):
         else:
             text = "— gap —"
         self._status.setText(text)
+        self._waterfall.update()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._controller.close()
