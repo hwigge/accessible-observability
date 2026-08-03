@@ -1,0 +1,270 @@
+{
+ "resourceSpans": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "api"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "spans": [
+      {
+       "traceId": "t",
+       "spanId": "root",
+       "name": "GET /orders",
+       "startTimeUnixNano": "0",
+       "endTimeUnixNano": "450000000",
+       "status": {
+        "code": 1
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "db"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "spans": [
+      {
+       "traceId": "t",
+       "spanId": "q0",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "20000000",
+       "endTimeUnixNano": "34000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q1",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "40000000",
+       "endTimeUnixNano": "54000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q2",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "60000000",
+       "endTimeUnixNano": "74000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q3",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "80000000",
+       "endTimeUnixNano": "94000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q4",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "100000000",
+       "endTimeUnixNano": "114000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q5",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "120000000",
+       "endTimeUnixNano": "134000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q6",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "140000000",
+       "endTimeUnixNano": "154000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q7",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "160000000",
+       "endTimeUnixNano": "174000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q8",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "180000000",
+       "endTimeUnixNano": "194000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q9",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "200000000",
+       "endTimeUnixNano": "214000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q10",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "220000000",
+       "endTimeUnixNano": "234000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q11",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "240000000",
+       "endTimeUnixNano": "254000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q12",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "260000000",
+       "endTimeUnixNano": "274000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q13",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "280000000",
+       "endTimeUnixNano": "294000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q14",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "300000000",
+       "endTimeUnixNano": "314000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q15",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "320000000",
+       "endTimeUnixNano": "334000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q16",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "340000000",
+       "endTimeUnixNano": "354000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q17",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "360000000",
+       "endTimeUnixNano": "374000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q18",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "380000000",
+       "endTimeUnixNano": "394000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "q19",
+       "name": "SELECT order_line",
+       "startTimeUnixNano": "400000000",
+       "endTimeUnixNano": "414000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

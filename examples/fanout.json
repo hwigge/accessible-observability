@@ -1,0 +1,138 @@
+{
+ "resourceSpans": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "api"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "spans": [
+      {
+       "traceId": "t",
+       "spanId": "root",
+       "name": "GET /dashboard",
+       "startTimeUnixNano": "0",
+       "endTimeUnixNano": "320000000",
+       "status": {
+        "code": 1
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "widgets"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "spans": [
+      {
+       "traceId": "t",
+       "spanId": "call0",
+       "name": "GET /widget/0",
+       "startTimeUnixNano": "10000000",
+       "endTimeUnixNano": "90000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "call1",
+       "name": "GET /widget/1",
+       "startTimeUnixNano": "10000000",
+       "endTimeUnixNano": "90000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "call2",
+       "name": "GET /widget/2",
+       "startTimeUnixNano": "10000000",
+       "endTimeUnixNano": "90000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "call3",
+       "name": "GET /widget/3",
+       "startTimeUnixNano": "10000000",
+       "endTimeUnixNano": "90000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "call4",
+       "name": "GET /widget/4",
+       "startTimeUnixNano": "10000000",
+       "endTimeUnixNano": "90000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "call5",
+       "name": "GET /widget/5",
+       "startTimeUnixNano": "10000000",
+       "endTimeUnixNano": "90000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "call6",
+       "name": "GET /widget/6",
+       "startTimeUnixNano": "10000000",
+       "endTimeUnixNano": "90000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      },
+      {
+       "traceId": "t",
+       "spanId": "call7",
+       "name": "GET /widget/7",
+       "startTimeUnixNano": "10000000",
+       "endTimeUnixNano": "300000000",
+       "status": {
+        "code": 1
+       },
+       "parentSpanId": "root"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
