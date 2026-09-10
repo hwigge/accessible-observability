@@ -1,4 +1,5 @@
 from accobs.scrub.controller import Controller
+from accobs.settings import SoundSettings
 from accobs.sound.engine import SilentEngine
 from accobs.trace.model import Span, Trace
 
@@ -113,3 +114,16 @@ def test_bump_ticks_the_engine_without_moving_the_cursor():
     assert engine.bumps == 1
     assert ctl.cursor.pos_ns == 50
     assert len(engine.gestures) == 0
+
+
+def test_settings_change_mapping_without_moving_cursor():
+    engine = SilentEngine()
+    ctl = Controller(make_trace(), engine, SoundSettings(base_frequency=110))
+    ctl.seek(50)
+    position = ctl.cursor.pos_ns
+
+    ctl.set_settings(SoundSettings(base_frequency=440))
+    ctl.seek(position)
+
+    assert ctl.cursor.pos_ns == position
+    assert next(iter(engine.updates[-1])).freq == 440.0

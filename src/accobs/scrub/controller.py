@@ -4,16 +4,26 @@ Scrub mode drives `engine.update` from the cursor; Navigate mode drives
 `engine.play` from the focused span and `engine.bump` from a refused move.
 """
 from accobs.scrub.cursor import Cursor
+from accobs.settings import SoundSettings
 from accobs.sound.engine import Engine
 from accobs.sound.mapping import gesture_at, notes_at
 from accobs.trace.model import Span, Trace
 
 
 class Controller:
-    def __init__(self, trace: Trace, engine: Engine) -> None:
+    def __init__(self, trace: Trace, engine: Engine,
+                 settings: SoundSettings = SoundSettings()) -> None:
         self._trace = trace
         self._engine = engine
+        self._settings = settings
         self.cursor = Cursor(start_ns=trace.start_ns, end_ns=trace.end_ns)
+
+    @property
+    def settings(self) -> SoundSettings:
+        return self._settings
+
+    def set_settings(self, settings: SoundSettings) -> None:
+        self._settings = settings
 
     def move(self, delta_ns: int) -> bool:
         hit_edge = self.cursor.move(delta_ns)
@@ -45,7 +55,7 @@ class Controller:
 
     def focus(self, span: Span) -> None:
         self.cursor.seek(span.start_ns)
-        self._engine.play(gesture_at(self._trace, span))
+        self._engine.play(gesture_at(self._trace, span, self._settings))
 
     def bump(self) -> None:
         """A move that could not be made: tick, but do not move the cursor."""
@@ -55,4 +65,5 @@ class Controller:
         self._engine.stop()
 
     def _push(self) -> None:
-        self._engine.update(notes_at(self._trace, self.cursor.pos_ns))
+        self._engine.update(notes_at(self._trace, self.cursor.pos_ns,
+                                     self._settings))

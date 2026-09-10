@@ -108,3 +108,137 @@ def test_empty_string_parent_treated_as_root():
     # Empty string should be normalized to None via "or None"
     assert by_id["s1"].parent_id is None
     assert by_id["s1"].depth == 0
+
+
+@pytest.mark.parametrize("document", [None, [], "trace", 42])
+def test_top_level_json_must_be_an_object(document):
+    with pytest.raises(ValueError, match="OTLP document"):
+        parse_otlp(document)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("resourceSpans", None),
+        ("resourceSpans", {}),
+        ("resourceSpans", [None]),
+    ],
+)
+def test_resource_spans_must_be_a_list_of_objects(field, value):
+    document = {field: value}
+    with pytest.raises(ValueError, match="resourceSpans"):
+        parse_otlp(document)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("scopeSpans", None), ("scopeSpans", [None]), ("spans", None), ("spans", [None])],
+)
+def test_nested_span_containers_must_be_lists_of_objects(field, value):
+    span = {
+        "traceId": "t1",
+        "spanId": "s1",
+        "startTimeUnixNano": 100,
+        "endTimeUnixNano": 200,
+        "status": {},
+    }
+    document = _doc(span)
+    if field == "scopeSpans":
+        document["resourceSpans"][0][field] = value
+    else:
+        document["resourceSpans"][0]["scopeSpans"][0][field] = value
+    with pytest.raises(ValueError, match=field):
+        parse_otlp(document)
+
+
+@pytest.mark.parametrize("field", ["traceId", "spanId", "startTimeUnixNano", "endTimeUnixNano"])
+def test_span_requires_identifiers_and_timestamps(field):
+    span = {
+        "traceId": "t1",
+        "spanId": "s1",
+        "startTimeUnixNano": 100,
+        "endTimeUnixNano": 200,
+        "status": {},
+    }
+    del span[field]
+    with pytest.raises(ValueError, match=field):
+        parse_otlp(_doc(span))
+
+
+@pytest.mark.parametrize("field", ["spanId", "parentSpanId"])
+def test_span_ids_must_be_hashable_strings(field):
+    span = {
+        "traceId": "t1",
+        "spanId": "s1",
+        "startTimeUnixNano": 100,
+        "endTimeUnixNano": 200,
+        "status": {},
+        field: ["unhashable"],
+    }
+    with pytest.raises(ValueError, match=field):
+        parse_otlp(_doc(span))
+
+
+def test_duplicate_span_ids_are_rejected_before_navigation_maps():
+    root = {
+        "traceId": "t1",
+        "spanId": "duplicate",
+        "startTimeUnixNano": 100,
+        "endTimeUnixNano": 200,
+        "status": {},
+    }
+    child = {
+        "traceId": "t1",
+        "spanId": "duplicate",
+        "parentSpanId": "duplicate",
+        "startTimeUnixNano": 150,
+        "endTimeUnixNano": 250,
+        "status": {},
+    }
+    with pytest.raises(ValueError, match="duplicate spanId"):
+        parse_otlp(_doc(root, child))
+
+
+@pytest.mark.parametrize("status", [None, [], "error", {"code": []}])
+def test_status_must_have_a_valid_object_shape(status):
+    span = {
+        "traceId": "t1",
+        "spanId": "s1",
+        "startTimeUnixNano": 100,
+        "endTimeUnixNano": 200,
+        "status": status,
+    }
+    with pytest.raises(ValueError, match="status"):
+        parse_otlp(_doc(span))
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        None,
+        {"attributes": None},
+        {"attributes": [None]},
+        {"attributes": [{"key": "service.name", "value": None}]},
+        {"attributes": [{"key": "service.name", "value": {}}]},
+        {"attributes": [{"key": "service.name", "value": {"stringValue": []}}]},
+    ],
+)
+def test_resource_attributes_must_have_valid_shapes(resource):
+    span = {
+        "traceId": "t1",
+        "spanId": "s1",
+        "startTimeUnixNano": 100,
+        "endTimeUnixNano": 200,
+        "status": {},
+    }
+    document = _doc(span)
+    document["resourceSpans"][0]["resource"] = resource
+    with pytest.raises(ValueError, match="resource"):
+        parse_otlp(document)
+
+
+def test_load_trace_reports_invalid_utf8_as_a_load_error(tmp_path):
+    path = tmp_path / "invalid.json"
+    path.write_bytes(b"{\xff")
+    with pytest.raises(ValueError, match="UTF-8"):
+        load_trace(path)

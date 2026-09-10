@@ -28,6 +28,11 @@ class FakeServer:
     def __init__(self, duplex=0):
         self.duplex = duplex
         self.stopped = False
+        self.booted = False
+        self.started = False
+        self.current_time_samples = 256
+        self.stop_count = 0
+        self.shutdown_count = 0
         self.output_device = None
         self.calls: list[str] = []
 
@@ -37,13 +42,31 @@ class FakeServer:
 
     def boot(self):
         self.calls.append("boot")
+        self.booted = True
         return self
 
     def start(self):
-        pass
+        self.started = True
+        return self
+
+    def getCurrentTimeInSamples(self):
+        return self.current_time_samples
 
     def stop(self):
         self.stopped = True
+        self.started = False
+        self.stop_count += 1
+
+    def shutdown(self):
+        self.booted = False
+        self.started = False
+        self.shutdown_count += 1
+
+    def getIsBooted(self):
+        return int(self.booted)
+
+    def getIsStarted(self):
+        return int(self.started)
 
 
 def _fake_pa_get_output_devices():
@@ -68,3 +91,16 @@ class FakePyo:
             self.created.append(node)
             return node
         return factory
+
+
+def signal_gain(node):
+    """Evaluate multiplicative gain through the recorded signal graph.
+
+    Oscillators supply a unit signal and DSP passes input amplitude through;
+    this checks gain routing, not synthesis or perceived loudness.
+    """
+    if not isinstance(node, FakeNode):
+        return node
+    inputs = {"Waveguide", "MoogLP", "Pan", "Freeverb", "ButBP"}
+    source = signal_gain(node.kwargs["args"][0]) if node.kind in inputs else 1.0
+    return source * signal_gain(node.kwargs.get("mul", 1.0))

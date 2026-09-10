@@ -1,128 +1,201 @@
-"""Keyboard-first scrub window. The slider IS the instrument."""
+"""The single-window accessible-observability client."""
+from pathlib import Path
+
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAccessible, QAccessibleEvent, QCloseEvent
-from PySide6.QtWidgets import (QLabel, QMainWindow, QSlider, QVBoxLayout,
-                               QWidget)
+from PySide6.QtGui import QAction, QAccessible, QAccessibleEvent, QCloseEvent, QKeySequence
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
 
-from accobs.scrub.controller import Controller
-from accobs.scrub.navigator import Navigator
-from accobs.trace.model import Span, Trace
-from accobs.ui.waterfall import Waterfall
-
-_SLIDER_STEPS = 1000
-
-_BUMP_MESSAGES = {
-    "no-next-sibling": "No next sibling",
-    "no-prev-sibling": "No previous sibling",
-    "no-children": "No children",
-    "no-parent": "No parent — this is a root span",
-    "at-end": "End of trace",
-    "at-start": "Start of trace",
-    "no-errors": "No error spans in this trace",
-    "no-span-here": "No span on that row",
-}
+from accobs.examples import EXAMPLES, load_example as load_bundled_example
+from accobs.session import Session
+from accobs.trace.otlp import load_trace
+from accobs.ui.parameters import ParametersPanel
+from accobs.ui.source_bar import SourceBar
+from accobs.ui.trace_view import TraceView
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, controller: Controller, trace: Trace,
-                 trace_name: str) -> None:
+    """Compose source, trace and sound controls around one active session."""
+
+    def __init__(self, session: Session, audio_status: str) -> None:
         super().__init__()
-        self._controller = controller
-        self.setWindowTitle(f"accessible-observability — {trace_name}")
+        if (session.trace is None or session.controller is None
+                or session.navigator is None):
+            raise ValueError("session has no active trace")
+        self._session = session
+        self._closed = False
+        self._focus_region = 1
+        self.setWindowTitle(f"accessible-observability — {session.name}")
+        self.resize(1200, 760)
 
-        self._navigator = Navigator(trace)
-        self._waterfall = Waterfall(trace, self._navigator, controller,
-                                    on_escape=self._focus_slider)
-        self._waterfall.focus_changed.connect(self._on_focus)
-        self._waterfall.bumped.connect(self._on_bump)
+        self.source_bar = SourceBar(self)
+        self.trace_view = TraceView(session, self)
+        self.parameters = ParametersPanel(session.settings, self)
 
-        self._slider = QSlider(Qt.Orientation.Horizontal)
-        self._slider.setRange(0, _SLIDER_STEPS)
-        self._slider.setSingleStep(1)          # arrow keys: 1/1000 of the trace
-        self._slider.setPageStep(50)           # PgUp/PgDn: 5%
-        self._slider.setAccessibleName("Trace position")
-        self._slider.setAccessibleDescription(
-            "Arrow keys scrub the trace in either direction; "
-            "Page Up and Page Down jump; Home and End go to the trace edges; "
-            "Tab returns to the trace waterfall")
-        self._slider.valueChanged.connect(self._on_slider)
+        self.audio_status = QLabel(audio_status, self)
+        self.audio_status.setObjectName("audio_status")
+        self.audio_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.audio_status.setAccessibleName(audio_status)
+        self.audio_status.setWordWrap(True)
 
-        self._status = QLabel("— gap —")
-        self._status.setAccessibleName("Spans under cursor")
-        self._status.setAccessibleDescription(
-            "Lists the spans playing at the current scrub position, or a gap")
-        self._status.setWordWrap(True)
+        self.window_status = QLabel("", self)
+        self.window_status.setObjectName("window_status")
+        self.window_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.window_status.setAccessibleName("")
+        self.window_status.setWordWrap(True)
+
+        self.keyboard_help = QLabel(
+            "F6 / Shift+F6: switch areas · Ctrl+O: open trace · "
+            "Waterfall Tab: next span · Escape: slider", self)
+        self.keyboard_help.setObjectName("keyboard_help")
+        self.keyboard_help.setTextFormat(Qt.TextFormat.PlainText)
+        self.keyboard_help.setAccessibleName(self.keyboard_help.text())
+        self.keyboard_help.setWordWrap(True)
+
+        trace_and_parameters = QHBoxLayout()
+        trace_and_parameters.addWidget(self.trace_view, stretch=1)
+        trace_and_parameters.addWidget(self.parameters)
+        trace_and_parameters.setStretch(0, 3)
+        trace_and_parameters.setStretch(1, 1)
 
         layout = QVBoxLayout()
-        layout.addWidget(self._waterfall, stretch=1)
-        layout.addWidget(self._slider)
-        layout.addWidget(self._status)
-        central = QWidget()
+        layout.addWidget(self.audio_status)
+        layout.addWidget(self.source_bar)
+        layout.addLayout(trace_and_parameters, stretch=1)
+        layout.addWidget(self.window_status)
+        layout.addWidget(self.keyboard_help)
+        central = QWidget(self)
         central.setLayout(layout)
         self.setCentralWidget(central)
-        self._prev_value = 0
-        self._waterfall.setFocus()
-        # The app opens in Navigate mode, so the first thing announced must be
-        # the focused span in the focus format. Pushing a scrub update here
-        # instead would both mis-format the status and leave Scrub-mode voices
-        # sustaining with nothing in Navigate mode to release them.
-        self._on_focus(self._navigator.focus)
 
-    def _focus_slider(self) -> None:
-        self._slider.setFocus()
+        self.source_bar.example_requested.connect(self.load_example)
+        self.source_bar.open_requested.connect(self._choose_trace)
+        self.parameters.settings_applied.connect(self._apply_settings)
+        self.parameters.preview_requested.connect(self._preview_sound)
+        self.parameters.silence_requested.connect(self._stop_sound)
 
-    def _span_text(self, span: Span) -> str:
-        duration_ms = (span.end_ns - span.start_ns) / 1e6
-        return (f"{span.service}: {span.name} — {duration_ms:.2f} ms"
-                f"{' — ERROR' if span.error else ''}")
+        self._f6_forward = self._window_action("cycle_focus_forward", "F6",
+                                               self._cycle_focus_forward)
+        self._f6_backward = self._window_action(
+            "cycle_focus_backward", "Shift+F6", self._cycle_focus_backward)
+        self._open_action = self._window_action("open_trace_shortcut", "Ctrl+O",
+                                                self._choose_trace)
 
-    def _announce(self, text: str, focused: QWidget) -> None:
-        """Publish `text` as both visible and accessible status.
+        self._set_tab_order()
+        self.source_bar.set_source(session.trace, session.name or "Trace",
+                                   session.example_id)
 
-        `setAccessibleName` wins over a label's own text in
-        `QAccessibleWidget::text(Name)`, so leaving it unset in one slot pins
-        the accessible name to whatever the other slot last wrote. Both slots
-        set it, and both notify — a QLabel is neither focusable nor a live
-        region, so without the event a screen reader is never told.
-        """
-        self._status.setText(text)
-        self._status.setAccessibleName(text)
-        for widget in (self._status, focused):
-            QAccessible.updateAccessibility(
-                QAccessibleEvent(widget, QAccessible.Event.NameChanged))
+    def _set_tab_order(self) -> None:
+        # Replacement controls otherwise join the end of Qt's focus chain.
+        QWidget.setTabOrder(self.source_bar.open_trace, self.trace_view.slider)
+        QWidget.setTabOrder(self.trace_view.slider, self.parameters.base_frequency)
+        QWidget.setTabOrder(self.parameters.stop_sound, self.trace_view.waterfall)
+        QWidget.setTabOrder(self.trace_view.waterfall, self.source_bar.example_selector)
 
-    def _on_focus(self, span: Span) -> None:
-        text = self._span_text(span)
-        self._waterfall.setAccessibleName(text)
-        self._announce(text, self._waterfall)
+    def _window_action(self, name: str, shortcut: str, callback) -> QAction:
+        action = QAction(self)
+        action.setObjectName(name)
+        action.setShortcut(QKeySequence(shortcut))
+        action.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+        action.triggered.connect(callback)
+        self.addAction(action)
+        return action
 
-    def _on_bump(self, reason: str) -> None:
-        message = _BUMP_MESSAGES.get(reason, "Cannot move there")
-        # Keep the focused span in the announcement: focus did not change, and
-        # a name identical to the previous one may not be re-announced.
-        text = f"{message} — {self._span_text(self._navigator.focus)}"
-        self._waterfall.setAccessibleName(text)
-        self._announce(text, self._waterfall)
+    def load_example(self, example_id: str) -> bool:
+        """Parse and activate a bundled example, preserving state on errors."""
+        focused = self.focusWidget()
+        try:
+            trace = load_bundled_example(example_id)
+            name = next(example.title for example in EXAMPLES
+                         if example.id == example_id)
+        except Exception as exc:
+            self._show_error(f"Unable to load example: {exc}", focused)
+            return False
+        self._replace_source(trace, name, example_id)
+        return True
 
-    def _on_slider(self, value: int) -> None:
-        cur = self._controller.cursor
-        span_ns = cur.end_ns - cur.start_ns
-        t_new = cur.start_ns + span_ns * value // _SLIDER_STEPS
-        if abs(value - self._prev_value) == 1:
-            self._controller.scrub_to(t_new)
+    def open_trace(self, path: Path) -> bool:
+        """Parse a file before replacing the active session."""
+        focused = self.focusWidget()
+        try:
+            path = Path(path)
+            trace = load_trace(path)
+        except Exception as exc:
+            self._show_error(f"Unable to load trace: {exc}", focused)
+            return False
+        self._replace_source(trace, path.name, None)
+        return True
+
+    def _replace_source(self, trace, name: str, example_id: str | None) -> None:
+        self._session.replace(trace, name, example_id=example_id)
+        self.trace_view.refresh()
+        self._set_tab_order()
+        self.source_bar.set_source(trace, name, example_id)
+        self.setWindowTitle(f"accessible-observability — {name}")
+        self._focus_region = 1
+        self.trace_view.focus_waterfall()
+        self._announce_status(f"Loaded {name}")
+
+    def _choose_trace(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open OTLP trace", "", "JSON files (*.json);;All files (*)")
+        if path:
+            self.open_trace(Path(path))
+
+    def _apply_settings(self, settings) -> None:
+        self._session.apply_settings(settings)
+        self._announce_status("Sound settings applied")
+
+    def _preview_sound(self) -> None:
+        self._session.preview()
+        self._announce_status("Start sound")
+
+    def _stop_sound(self) -> None:
+        self._session.silence()
+        self._announce_status("Sound stopped")
+
+    def _announce_status(self, text: str) -> None:
+        self.window_status.setText(text)
+        self.window_status.setAccessibleName(text)
+        QAccessible.updateAccessibility(
+            QAccessibleEvent(self.window_status, QAccessible.Event.NameChanged))
+
+    def _show_error(self, text: str, focused: QWidget | None = None) -> None:
+        self._announce_status(text)
+        if focused is not None:
+            focused.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _focus_index(self) -> int:
+        focused = self.focusWidget()
+        if focused is not None:
+            if self.source_bar is focused or self.source_bar.isAncestorOf(focused):
+                return 0
+            if focused is self.trace_view.slider:
+                return 2
+            if focused is self.trace_view.waterfall:
+                return 1
+            if self.parameters.isAncestorOf(focused):
+                return 3
+        return self._focus_region
+
+    def _cycle_focus_forward(self) -> None:
+        self._set_focus_region((self._focus_index() + 1) % 4)
+
+    def _cycle_focus_backward(self) -> None:
+        self._set_focus_region((self._focus_index() - 1) % 4)
+
+    def _set_focus_region(self, index: int) -> None:
+        self._focus_region = index
+        if index == 0:
+            self.source_bar.focus_source()
+        elif index == 1:
+            self.trace_view.focus_waterfall()
+        elif index == 2:
+            self.trace_view.focus_slider()
         else:
-            self._controller.seek(t_new)
-        self._prev_value = value
-        spans = self._controller.current_spans()
-        if spans:
-            text = " + ".join(
-                f"{s.service}: {s.name}" + (" [ERROR]" if s.error else "")
-                for s in spans)
-        else:
-            text = "— gap —"
-        self._announce(text, self._slider)
-        self._waterfall.update()
+            self.parameters.focus_parameters()
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        self._controller.close()
+        if not self._closed:
+            self._closed = True
+            self._session.close()
         super().closeEvent(event)

@@ -22,17 +22,19 @@ class InstrumentVoice:
         self._envelopes = envelopes
         self._released = False
 
-    def release(self) -> None:
+    def release(self) -> bool:
+        """Start the release once; report whether it started now."""
         if self._released:
-            return
+            return False
         self._released = True
         for env in self._envelopes:
             env.stop()
+        return True
 
 
 def _one_layer(pyo, kind: Instrument, freq: float, length_s: float,
                sustained: bool, amp: float,
-               pan01: float) -> tuple[list[object], list[object], float]:
+               pan01: float, gain: float) -> tuple[list[object], list[object], float]:
     dur = 0 if sustained else length_s
     if kind is Instrument.PLUCK:
         exciter_env = pyo.Adsr(0.001, 0.02, 0.0, _TRANSIENT_RELEASE_S,
@@ -60,26 +62,28 @@ def _one_layer(pyo, kind: Instrument, freq: float, length_s: float,
         envelopes = [amp_env]
         release_s = _BELL_RELEASE_S
     panner = pyo.Pan(body, outs=2, pan=pan01)
-    verb = pyo.Freeverb(panner, size=0.8, damp=0.6, bal=0.15).out()
+    verb = pyo.Freeverb(panner, size=0.8, damp=0.6, bal=0.15, mul=gain).out()
     nodes.append(panner)
     nodes.append(verb)
     return nodes, envelopes, release_s
 
 
-def build_voice(pyo, note: Note, sustained: bool, amp: float) -> InstrumentVoice:
+def build_voice(pyo, note: Note, sustained: bool, amp: float,
+                gain: float = 1.0) -> InstrumentVoice:
     pan01 = (note.pan + 1) / 2
     nodes, envelopes, release_s = _one_layer(
-        pyo, note.instrument, note.freq, note.length_s, sustained, amp, pan01)
+        pyo, note.instrument, note.freq, note.length_s, sustained, amp, pan01, gain)
     if note.error:
         n2, e2, r2 = _one_layer(pyo, note.instrument, note.freq * _MINOR_SECOND,
                                 note.length_s, sustained, amp * _ERROR_AMP,
-                                pan01)
+                                pan01, gain)
         burst_env = pyo.Adsr(0.001, 0.05, 0.0, _TRANSIENT_RELEASE_S, dur=0.06,
                              mul=amp).play()
         burst_noise = pyo.Noise(mul=burst_env)
         burst = pyo.ButBP(burst_noise, freq=note.freq * 2, q=5)
         burst_pan = pyo.Pan(burst, outs=2, pan=pan01)
-        burst_verb = pyo.Freeverb(burst_pan, size=0.8, damp=0.6, bal=0.15).out()
+        burst_verb = pyo.Freeverb(
+            burst_pan, size=0.8, damp=0.6, bal=0.15, mul=gain).out()
         nodes = list(nodes) + list(n2) + [burst_env, burst_noise, burst, burst_pan,
                                           burst_verb]
         envelopes = list(envelopes) + list(e2) + [burst_env]

@@ -4,7 +4,7 @@ import logging
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import (QBrush, QColor, QKeyEvent, QMouseEvent, QPainter,
                            QPalette, QPen)
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QWidget
 
 from accobs.scrub.controller import Controller
 from accobs.scrub.navigator import Bump, Navigator
@@ -32,7 +32,7 @@ class Waterfall(QWidget):
         self._nav = navigator
         self._controller = controller
         self._on_escape = on_escape
-        self._gutter = max(s.depth for s in trace.spans) * GUTTER_PX + 40
+        self._max_depth = max(s.depth for s in trace.spans)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName("Trace waterfall")
         self.setAccessibleDescription(
@@ -43,6 +43,14 @@ class Waterfall(QWidget):
 
     def focusNextPrevChild(self, next: bool) -> bool:  # noqa: A002 - Qt API
         return False
+
+    @property
+    def _gutter(self) -> float:
+        # Preserve shallow indentation, reserving most of the width for time.
+        return min(self._max_depth * GUTTER_PX + 40, self.width() * 0.25)
+
+    def time_x(self, time_ns: int) -> float:
+        return self._gutter + time_to_x(time_ns, self._trace, self._plot_width())
 
     def _plot_width(self) -> float:
         return max(float(self.width() - self._gutter), 1.0)
@@ -59,12 +67,11 @@ class Waterfall(QWidget):
         """Single path for every focus attempt — keyboard and mouse alike.
 
         A refused move must be perceivable: it ticks through the audio engine
-        we own (QApplication.beep() is a no-op on most Linux sessions) and
-        reports its reason so the window can put it on the status line.
+        we own and reports its reason so the window can put it on the status
+        line.
         """
         if isinstance(result, Bump):
             self._controller.bump()
-            QApplication.beep()
             logger.debug("bump: %s", result.reason)
             self.bumped.emit(result.reason)
         else:
@@ -107,31 +114,34 @@ class Waterfall(QWidget):
             self._apply(Bump("no-span-here"))
 
     def paintEvent(self, event) -> None:
+        indent_step = ((self._gutter - 40) / self._max_depth
+                       if self._max_depth else GUTTER_PX)
+        rects = layout(self._trace, self._plot_width(), max(0.0, indent_step))
+        playhead_x = int(self.time_x(self._controller.cursor.pos_ns))
         painter = QPainter(self)
-        rects = layout(self._trace, self._plot_width())
-        for r in rects:
-            span = self._trace.span(r.span_id)
-            y = r.row * ROW_H + 3
-            color = QColor(*color_for_service(span.service))
-            painter.fillRect(int(self._gutter + r.x), y, max(int(r.w), 2),
-                             ROW_H - 6, color)
-            if r.error:
-                painter.setPen(QPen(_ERROR_EDGE, 2))
-                painter.setBrush(QBrush(_ERROR_EDGE,
-                                        Qt.BrushStyle.BDiagPattern))
-                painter.drawRect(int(self._gutter + r.x), y,
-                                 max(int(r.w), 2), ROW_H - 6)
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.fillRect(int(r.indent_px), y + ROW_H // 3, 8, 4, color)
-            if span.span_id == self._nav.focus.span_id:
-                painter.setPen(QPen(self._focus_ring_color(), 3))
-                painter.drawRect(int(self._gutter + r.x) - 2, y - 2,
-                                 max(int(r.w), 2) + 4, ROW_H - 2)
-        painter.setPen(QPen(self._playhead_color(), 1, Qt.PenStyle.DashLine))
-        x = int(self._gutter + time_to_x(self._controller.cursor.pos_ns,
-                                         self._trace, self._plot_width()))
-        painter.drawLine(x, 0, x, len(rects) * ROW_H)
-        painter.end()
+        try:
+            for r in rects:
+                span = self._trace.span(r.span_id)
+                y = r.row * ROW_H + 3
+                color = QColor(*color_for_service(span.service))
+                painter.fillRect(int(self._gutter + r.x), y, max(int(r.w), 2),
+                                 ROW_H - 6, color)
+                if r.error:
+                    painter.setPen(QPen(_ERROR_EDGE, 2))
+                    painter.setBrush(QBrush(_ERROR_EDGE,
+                                            Qt.BrushStyle.BDiagPattern))
+                    painter.drawRect(int(self._gutter + r.x), y,
+                                     max(int(r.w), 2), ROW_H - 6)
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.fillRect(int(r.indent_px), y + ROW_H // 3, 8, 4, color)
+                if span.span_id == self._nav.focus.span_id:
+                    painter.setPen(QPen(self._focus_ring_color(), 3))
+                    painter.drawRect(int(self._gutter + r.x) - 2, y - 2,
+                                     max(int(r.w), 2) + 4, ROW_H - 2)
+            painter.setPen(QPen(self._playhead_color(), 1, Qt.PenStyle.DashLine))
+            painter.drawLine(playhead_x, 0, playhead_x, len(rects) * ROW_H)
+        finally:
+            painter.end()
 
     def minimumSizeHint(self):
         from PySide6.QtCore import QSize

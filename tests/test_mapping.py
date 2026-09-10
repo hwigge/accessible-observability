@@ -1,5 +1,6 @@
 import zlib
 
+from accobs.settings import SoundSettings
 from accobs.sound.mapping import (MAX_NOTE_S, MIN_NOTE_S, Instrument, Note,
                                   freq_for_depth, gesture_at,
                                   instrument_for_service, note_for_span,
@@ -15,6 +16,52 @@ def make_span(sid, start, end, depth=0, service="svc", error=False, parent=None)
 def test_freq_unchanged_from_v01():
     assert freq_for_depth(0) == 220.0
     assert abs(freq_for_depth(1) - 220.0 * 2 ** (5 / 12)) < 1e-9
+
+
+def test_frequency_uses_changed_root_pitch_and_depth_step():
+    settings = SoundSettings(base_frequency=440, depth_step=12)
+    assert freq_for_depth(1, settings) == 880.0
+
+
+def test_frequency_bounds_very_large_depth():
+    frequency = freq_for_depth(10**9, SoundSettings(base_frequency=55))
+    assert frequency == 20000.0
+    assert frequency <= 20000.0
+
+
+def test_mapping_uses_nondefault_settings_at_every_entry_point():
+    settings = SoundSettings(
+        base_frequency=110,
+        depth_step=12,
+        min_note=0.2,
+        max_note=2.0,
+        pan_range=0.4,
+    )
+    t = Trace(spans=(
+        make_span("root", 0, 10**9, depth=0),
+        make_span("child", 0, 10**8, depth=1, parent="root"),
+    ))
+    child = t.span("child")
+    assert freq_for_depth(child.depth, settings) == 220.0
+    assert note_length(10**5, settings) == 0.2
+    assert note_length(10**9, settings) == 2.0
+    assert pan_for_span(child, t, settings) == -0.36
+    note = note_for_span(child, t, settings)
+    assert note.freq == 220.0
+    assert note.length_s == 1.55
+    assert note.pan == -0.36
+    active = {n.span_id: n for n in notes_at(t, 1, settings)}
+    assert set(active) == {"root", "child"}
+    assert active["child"].freq == 220.0
+    assert active["child"].length_s == 1.55
+    assert active["child"].pan == -0.36
+    gesture = gesture_at(t, child, settings)
+    assert gesture.note == note
+    context = {n.span_id: n for n in gesture.context}
+    assert set(context) == {"root"}
+    assert context["root"].freq == 110.0
+    assert context["root"].length_s == 2.0
+    assert context["root"].pan == 0.0
 
 
 def test_instrument_stable_and_bounded():

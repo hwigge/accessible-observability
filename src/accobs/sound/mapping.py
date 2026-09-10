@@ -4,15 +4,17 @@ import zlib
 from dataclasses import dataclass
 from enum import IntEnum
 
+from accobs.settings import SoundSettings
 from accobs.trace.model import Span, Trace
 
-BASE_FREQ = 220.0
-SEMITONES_PER_DEPTH = 5
-MIN_NOTE_S = 0.08
-MAX_NOTE_S = 1.2
+_DEFAULT_SETTINGS = SoundSettings()
+BASE_FREQ = _DEFAULT_SETTINGS.base_frequency
+SEMITONES_PER_DEPTH = _DEFAULT_SETTINGS.depth_step
+MIN_NOTE_S = _DEFAULT_SETTINGS.min_note
+MAX_NOTE_S = _DEFAULT_SETTINGS.max_note
 _LOG_MIN_NS = 5.0   # 1e5 ns (0.1 ms) and below → MIN_NOTE_S
 _LOG_MAX_NS = 9.0   # 1e9 ns (1 s) and above → MAX_NOTE_S
-PAN_RANGE = 0.8
+PAN_RANGE = _DEFAULT_SETTINGS.pan_range
 
 
 class Instrument(IntEnum):
@@ -37,50 +39,58 @@ class Gesture:
     context: frozenset[Note]
 
 
-def freq_for_depth(depth: int) -> float:
-    return BASE_FREQ * 2 ** (depth * SEMITONES_PER_DEPTH / 12)
+def freq_for_depth(depth: int, settings: SoundSettings = _DEFAULT_SETTINGS) -> float:
+    exponent = min(depth * settings.depth_step / 12,
+                   math.log2(20_000 / settings.base_frequency))
+    return min(20_000.0, max(20.0, settings.base_frequency * 2 ** exponent))
 
 
 def instrument_for_service(service: str) -> Instrument:
     return Instrument(zlib.crc32(service.encode("utf-8")) % 3)
 
 
-def note_length(duration_ns: int) -> float:
+def note_length(duration_ns: int,
+                settings: SoundSettings = _DEFAULT_SETTINGS) -> float:
     if duration_ns <= 0:
-        return MIN_NOTE_S
+        return settings.min_note
     log = math.log10(duration_ns)
     frac = (log - _LOG_MIN_NS) / (_LOG_MAX_NS - _LOG_MIN_NS)
     frac = min(max(frac, 0.0), 1.0)
-    return MIN_NOTE_S + frac * (MAX_NOTE_S - MIN_NOTE_S)
+    return settings.min_note + frac * (settings.max_note - settings.min_note)
 
 
-def pan_for_span(span: Span, trace: Trace) -> float:
+def pan_for_span(span: Span, trace: Trace,
+                 settings: SoundSettings = _DEFAULT_SETTINGS) -> float:
     total = trace.end_ns - trace.start_ns
     if total <= 0:
         return 0.0
     mid = (span.start_ns + span.end_ns) / 2
     rel = (mid - trace.start_ns) / total
-    return -PAN_RANGE + 2 * PAN_RANGE * rel
+    return -settings.pan_range + 2 * settings.pan_range * rel
 
 
-def note_for_span(span: Span, trace: Trace) -> Note:
+def note_for_span(span: Span, trace: Trace,
+                  settings: SoundSettings = _DEFAULT_SETTINGS) -> Note:
     return Note(
         span_id=span.span_id,
-        freq=freq_for_depth(span.depth),
+        freq=freq_for_depth(span.depth, settings),
         instrument=instrument_for_service(span.service),
-        length_s=note_length(span.end_ns - span.start_ns),
-        pan=pan_for_span(span, trace),
+        length_s=note_length(span.end_ns - span.start_ns, settings),
+        pan=pan_for_span(span, trace, settings),
         error=span.error,
     )
 
 
-def notes_at(trace: Trace, t_ns: int) -> frozenset[Note]:
-    return frozenset(note_for_span(s, trace) for s in trace.spans_at(t_ns))
+def notes_at(trace: Trace, t_ns: int,
+             settings: SoundSettings = _DEFAULT_SETTINGS) -> frozenset[Note]:
+    return frozenset(note_for_span(s, trace, settings)
+                     for s in trace.spans_at(t_ns))
 
 
-def gesture_at(trace: Trace, focused: Span) -> Gesture:
+def gesture_at(trace: Trace, focused: Span,
+               settings: SoundSettings = _DEFAULT_SETTINGS) -> Gesture:
     context = frozenset(
-        note_for_span(s, trace) for s in trace.spans
+        note_for_span(s, trace, settings) for s in trace.spans
         if s.span_id != focused.span_id
         and s.start_ns < focused.end_ns and focused.start_ns < s.end_ns)
-    return Gesture(note=note_for_span(focused, trace), context=context)
+    return Gesture(note=note_for_span(focused, trace, settings), context=context)

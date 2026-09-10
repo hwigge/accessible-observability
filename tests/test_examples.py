@@ -1,12 +1,8 @@
-from pathlib import Path
-
-from accobs.trace.otlp import load_trace
-
-EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
+from accobs.examples import load_example
 
 
 def test_n_plus_one_shape():
-    t = load_trace(EXAMPLES / "n-plus-one.json")
+    t = load_example("n-plus-one")
     db = [s for s in t.spans if s.service == "db"]
     assert len(db) == 20
     assert len({s.name for s in db}) == 1          # identical queries: the smell
@@ -14,7 +10,7 @@ def test_n_plus_one_shape():
 
 
 def test_fanout_shape():
-    t = load_trace(EXAMPLES / "fanout.json")
+    t = load_example("fanout")
     calls = [s for s in t.spans if s.service == "widgets"]
     assert len(calls) == 8
     assert len({s.start_ns for s in calls}) == 1   # truly parallel
@@ -24,6 +20,6 @@ def test_fanout_shape():
 
 
 def test_error_cascade_shape():
-    t = load_trace(EXAMPLES / "error-cascade.json")
+    t = load_example("error-cascade")
     assert all(s.error for s in t.spans)
     assert sorted(s.depth for s in t.spans) == [0, 1, 2, 3]

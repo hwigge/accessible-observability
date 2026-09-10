@@ -44,3 +44,22 @@ def test_layout_rows_geometry_and_min_width():
 def test_color_stable_and_in_palette():
     assert color_for_service("payments") in PALETTE
     assert color_for_service("payments") == color_for_service("payments")
+
+
+def test_preorder_handles_chain_beyond_python_recursion_limit():
+    from trace_fixtures import deep_trace
+
+    trace = deep_trace(1100)
+    assert tree_order(trace) == trace.spans
+
+
+def test_preorder_preserves_sorted_roots_and_children():
+    trace = Trace(spans=(
+        span("second-root", None, 50, 100),
+        span("late-child", "first-root", 20, 40, 1),
+        span("first-root", None, 0, 45),
+        span("grandchild", "early-child", 10, 12, 2),
+        span("early-child", "first-root", 5, 15, 1),
+    ))
+    assert [s.span_id for s in tree_order(trace)] == [
+        "first-root", "early-child", "grandchild", "late-child", "second-root"]

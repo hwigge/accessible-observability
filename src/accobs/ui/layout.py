@@ -26,13 +26,11 @@ class SpanRect:
 def tree_order(trace: Trace) -> tuple[Span, ...]:
     order: list[Span] = []
 
-    def visit(span: Span) -> None:
+    pending = list(reversed(trace.roots()))
+    while pending:
+        span = pending.pop()
         order.append(span)
-        for child in trace.children_of(span.span_id):
-            visit(child)
-
-    for root in trace.roots():
-        visit(root)
+        pending.extend(reversed(trace.children_of(span.span_id)))
     return tuple(order)
 
 
@@ -43,13 +41,17 @@ def time_to_x(t_ns: int, trace: Trace, width_px: float) -> float:
     return (t_ns - trace.start_ns) / total * width_px
 
 
-def layout(trace: Trace, width_px: float) -> tuple[SpanRect, ...]:
+def layout(trace: Trace, width_px: float,
+           indent_step: float = GUTTER_PX) -> tuple[SpanRect, ...]:
     rects = []
+    start = trace.start_ns
+    total = trace.end_ns - start
     for row, span in enumerate(tree_order(trace)):
-        x = time_to_x(span.start_ns, trace, width_px)
-        w = max(time_to_x(span.end_ns, trace, width_px) - x, MIN_BAR_W)
+        x = (span.start_ns - start) / total * width_px if total > 0 else 0.0
+        end = (span.end_ns - start) / total * width_px if total > 0 else 0.0
+        w = max(end - x, MIN_BAR_W)
         rects.append(SpanRect(span_id=span.span_id, row=row, x=x, w=w,
-                              indent_px=span.depth * GUTTER_PX,
+                              indent_px=span.depth * indent_step,
                               error=span.error))
     return tuple(rects)
 

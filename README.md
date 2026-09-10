@@ -1,95 +1,178 @@
 # accessible-observability
 
-Hear your traces — observability tooling for ears, not just eyes.
+`accobs` turns an OTLP-JSON distributed trace into sound and a keyboard-first
+waterfall, so a trace can be explored without relying on sight. The client has
+one window for choosing a source, editing sound parameters, playing a span,
+and navigating the trace.
 
-`accobs` loads an OTLP-JSON trace and turns it into sound, so a distributed
-trace can be explored and diagnosed without looking at it.
+## Setup and launch
+
+Install Python 3.12 first. On Linux, also install a compiler toolchain, Python
+development headers, and development packages for PortAudio, PortMidi,
+libsndfile, and liblo. Package names vary by distribution. The commands below
+use bash or zsh.
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/hwigge/accessible-observability.git
+   ```
+
+2. Enter the repository folder:
+
+   ```bash
+   cd accessible-observability
+   ```
+
+3. Create and activate the virtual environment:
+
+   ```bash
+   python3.12 -m venv .venv
+   source .venv/bin/activate
+   ```
+
+4. Install the client and its dependencies:
+
+   ```bash
+   python -m pip install .
+   ```
+
+5. Launch the client:
+
+   ```bash
+   accobs
+   ```
+
+`accobs` is the launcher command. It opens the bundled Checkout example.
+`python -m accobs` launches the same client.
+
+In a new terminal, enter the repository folder and run
+`source .venv/bin/activate` before launching again. You can also launch directly
+from the repository folder with `.venv/bin/accobs`, without activating it.
+
+## Launch options
+
+Load a bundled example by ID or open an OTLP-JSON file. Both entry points
+accept the same options:
 
 ```
-accobs examples/error-cascade.json
-accobs examples/error-cascade.json --silent   # no audio (development/CI)
+accobs --example fanout
+python -m accobs path/to/trace.json
+accobs --example error-cascade --silent
 ```
 
-## What v0.2 adds
+`FILE` and `--example` are mutually exclusive. `--list-examples` prints the
+four bundled IDs and exits without starting Qt or audio:
 
-v0.1 was a time slider that voiced whatever spans were under the cursor.
-v0.2 adds structural navigation, a designed instrument palette, and a
-waterfall view kept in sync with both.
+```
+accobs --list-examples
+python -m accobs --list-examples
+```
 
-There are two modes, selected by ordinary keyboard focus — no modal state:
+## Built-in examples
 
-- **Navigate** — the waterfall has focus. Moves span by span through the call
-  tree. Each landing plays the focused span as a one-shot note, under a quiet
-  sustained chord of the spans overlapping it in time.
-- **Scrub** — the slider has focus. Drags a playhead across the trace; every
-  span under it sustains for as long as the playhead is inside it.
+The example selector in the Trace source panel loads these resources into the
+same window:
 
-How a span sounds:
+| ID | What to listen for | Exercise |
+| --- | --- | --- |
+| `checkout` | A checkout request with one declined payment error. | Explore the root and follow the error into the payment span. |
+| `n-plus-one` | Twenty identical database queries run sequentially. | Press Tab through the repeated queries and hear the stutter. |
+| `fanout` | Eight parallel widget calls with one slower straggler. | Compare call durations and scrub through their shared interval. |
+| `error-cascade` | A payment failure propagating through four services. | Press E through the error spans and follow the failure down the tree. |
 
-- **pitch** — 220 Hz at the root, rising 5 semitones per level of depth
-- **instrument** — pluck, pad or bell, chosen from the service name (stable
-  across runs, so a service keeps its voice)
-- **length** — log-scaled from the span's duration, clamped to 0.08–1.2 s
-- **stereo position** — where the span sits in the trace's timeline
-- **error** — a minor-second grind plus a filtered-noise onset transient
+In Navigate mode, the focused span plays a one-shot note and the context chord
+contains spans whose time intervals overlap the focused span. The chord's
+membership therefore reflects trace interval overlap; it is not a timed
+playback sequence. In Scrub mode, spans under the playhead are sustained while
+the cursor is inside their intervals.
 
-The waterfall shows the same information visually: one row per span in tree
-order, indented by depth, bars coloured per service from a colourblind-safe
-palette, errors red-edged and hatched, a playhead at the cursor and a focus
-ring on the focused span. Ring and playhead follow the system palette, so they
-stay visible on light and dark themes alike.
+## Sound controls
 
-## Keys
+The seven sound settings are available as command-line flags and in the Sound
+parameters panel. Values outside the listed bounds are rejected. The same
+defaults apply in the CLI and the window:
 
-Navigate mode (waterfall focused):
+| Flag | Meaning | Bounds | Default |
+| --- | --- | --- | ---: |
+| `--base-frequency HZ` | Root pitch. | 55–880 Hz | 220 |
+| `--depth-step SEMITONES` | Pitch rise for each tree depth. | 0–12 semitones | 5 |
+| `--min-note SECONDS` | Minimum mapped note duration. | 0.02–2 seconds | 0.08 |
+| `--max-note SECONDS` | Maximum mapped note duration. | 0.02–5 seconds; at least the minimum | 1.2 |
+| `--pan-range RANGE` | Maximum stereo spread. | 0–1 | 0.8 |
+| `--volume LEVEL` | Master output level. | 0–1 | 1 |
+| `--context-level LEVEL` | Context chord level relative to the focused note. | 0–1 | 0.25 |
 
-| Key | Move |
+The remaining launch flags are:
+
+| Flag | Meaning | Default |
+| --- | --- | --- |
+| `--example ID` | Load one bundled example. | Checkout when no source is given |
+| `--list-examples` | List bundled examples and exit. | off |
+| `--audio-device DEVICE` | Select an output device index or name substring. | automatic, or `ACCOBS_AUDIO_DEVICE` |
+| `--silent` | Disable audio while keeping the client usable. | off |
+
+In the window, editing a field changes a draft. `Apply` validates and applies
+all seven values together without moving the cursor or focus. `Reset defaults`
+restores the shared defaults in the draft; press `Apply` to use them. `Start
+sound` plays the currently focused span without its context chord. `Stop sound`
+releases active voices, including retained tails; release and reverb decay may
+continue briefly. Closing waits for any remaining envelope release tails,
+not the original note duration. Master volume scales each instrument output
+linearly; context level applies the same additional multiplier to context voices.
+
+## Keyboard flow
+
+The window opens with the waterfall focused (Navigate mode). Use:
+
+| Key | Action |
 | --- | --- |
-| Up / Down | previous / next sibling |
-| Right | first child |
-| Left | parent |
-| Tab / Shift+Tab | next / previous span in time |
-| E | next error span, wrapping |
-| Home / End | first root / last span in time |
-| Click a bar | focus that span |
-| Escape | go to the slider (Scrub mode) |
+| Up / Down | Previous / next sibling. |
+| Right | First child. |
+| Left | Parent. |
+| Tab / Shift+Tab | Next / previous span in chronological order. |
+| E | Next error span, wrapping. |
+| Home / End | First root / last span in chronological order. |
+| Click a bar | Focus that span. |
+| Escape | Move focus to the time slider (Scrub mode). |
+| Left / Down and Right / Up on slider | Scrub by one fine step, stopping at span boundaries. |
+| Page Up / Page Down on slider | Jump by 5%. |
+| Home / End on slider | Move to the trace edges. |
+| Tab on slider | Return focus to the waterfall. |
+| Ctrl+O | Open an OTLP-JSON file. |
+| F6 / Shift+F6 | Cycle focus through source, waterfall, slider, and parameters regions. |
 
-Scrub mode (slider focused):
+The focused row is brought into view while navigating. A refused move plays a
+short tick and reports the reason in the status text. Focus rings and the
+playhead follow the system palette so they remain visible in light and dark
+themes. Source changes preserve the current sound settings and replace the
+trace in the same window.
 
-| Key | Move |
-| --- | --- |
-| Left / Right | scrub one step, stopping at span boundaries |
-| Page Up / Page Down | jump 5% |
-| Home / End | jump to the trace edges |
-| Tab | return to the waterfall (Navigate mode) |
+## Troubleshooting
 
-A move that cannot be made — Up at the first sibling, E in a trace with no
-errors — is not silent: it plays a short tick and puts the reason on the
-status line, which also carries the current span as accessible text.
+If audio cannot start, the client logs the startup error and continues in
+silent mode with a visible `Audio: silent` status. To request silence
+intentionally, use `--silent`. To select a particular output, pass
+`--audio-device DEVICE` or set `ACCOBS_AUDIO_DEVICE` to a device index or a
+substring of its name. If the selected device cannot open, remove the setting
+or choose another device; the fallback still leaves the trace controls
+available.
 
-## Example traces
-
-Three story traces, generated by `scripts/make_examples.py`:
-
-- **`n-plus-one.json`** — 20 identical sequential DB queries under one API
-  span. Tab through them and the repetition is audible as a stutter.
-- **`fanout.json`** — 8 parallel calls to one service, one of them a
-  straggler. Focus the root and the context chord spreads across the stereo
-  field; the straggler is the note still sounding after the others stop.
-- **`error-cascade.json`** — a timeout propagating up through four services.
-  Every span is an error, so pressing E walks the cascade and the dissonance
-  climbs the pitch ladder one level at a time.
-
-`examples/checkout.json` is also bundled: a hand-written 4-span trace with a
-single error, kept as a minimal smoke test.
+For Linux installation failures, check that the compiler and Python headers
+are installed and that the development packages for PortAudio, PortMidi,
+libsndfile, and liblo are present. Python 3.12 is the supported installation
+path for pyo 1.0.5; it imports `aifc`, which was removed from Python 3.13 and
+later.
 
 ## Development
 
+Install the checkout in editable mode with development tools, then run the
+hardware-free tests:
+
 ```
-.venv/bin/pytest
+.venv/bin/python -m pip install -e '.[dev]'
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q
 ```
 
-Audio needs `pyo`, which is imported only when the real engine starts — every
-other part of the package, and the whole test suite, runs without it. If
-PortAudio picks a device that will not open, set `ACCOBS_AUDIO_DEVICE` to a
-device index or a substring of its name.
+The bundled traces are package resources, so examples continue to load when
+the installed client is launched from another working directory.
