@@ -19,11 +19,11 @@ class Span:
 class Trace:
     spans: tuple[Span, ...]
 
-    @property
+    @cached_property
     def start_ns(self) -> int:
         return min(s.start_ns for s in self.spans)
 
-    @property
+    @cached_property
     def end_ns(self) -> int:
         return max(s.end_ns for s in self.spans)
 

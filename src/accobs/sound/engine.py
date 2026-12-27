@@ -7,7 +7,7 @@ from typing import Protocol
 from accobs.settings import SoundSettings
 from accobs.sound.instruments import InstrumentVoice, build_voice
 from accobs.sound.mapping import (BASE_FREQ, MIN_NOTE_S, Gesture, Instrument,
-                                  Note)
+                                  Note, context_gain)
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +57,6 @@ _VOICE_AMP = 0.15
 # must outlive its release tail: dropping the last reference frees the pyo
 # streams instantly, which cuts the tail mid-envelope and clicks.
 _RELEASE_HOLD_S = 0.1
-CONTEXT_AMP = 0.25
 _BUMP_AMP = 0.5
 _BUMP_SPAN_ID = "__bump__"
 _PREFERRED_DEVICES = ("pipewire", "pulse")
@@ -166,7 +165,8 @@ class PyoEngine:
         for note in gesture.context:
             voice = build_voice(self._pyo, note, sustained=True,
                                 amp=_VOICE_AMP,
-                                gain=self.settings.volume * self.settings.context_level)
+                                gain=context_gain(self.settings,
+                                                  len(gesture.context)))
             self._context[note.span_id] = (note, voice)
 
     def bump(self) -> None:

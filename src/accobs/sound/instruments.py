@@ -3,6 +3,9 @@ from accobs.sound.mapping import Instrument, Note
 
 _MINOR_SECOND = 2 ** (1 / 12)
 _ERROR_AMP = 0.7
+# The pluck's noise burst is driven at a fixed level; only the body envelope
+# carries `amp`, so pluck output is linear in `amp` like the other instruments.
+_EXCITER_LEVEL = 1.0
 
 # Adsr release times, in seconds. `Adsr.stop()` *starts* this release rather
 # than cutting the voice, so a caller that drops its reference before the tail
@@ -38,7 +41,7 @@ def _one_layer(pyo, kind: Instrument, freq: float, length_s: float,
     dur = 0 if sustained else length_s
     if kind is Instrument.PLUCK:
         exciter_env = pyo.Adsr(0.001, 0.02, 0.0, _TRANSIENT_RELEASE_S,
-                               dur=0.03, mul=amp).play()
+                               dur=0.03, mul=_EXCITER_LEVEL).play()
         noise = pyo.Noise(mul=exciter_env)
         amp_env = pyo.Adsr(0.002, 0.05, 0.6, _PLUCK_RELEASE_S, dur=dur,
                            mul=amp).play()

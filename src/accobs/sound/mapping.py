@@ -15,6 +15,7 @@ MAX_NOTE_S = _DEFAULT_SETTINGS.max_note
 _LOG_MIN_NS = 5.0   # 1e5 ns (0.1 ms) and below → MIN_NOTE_S
 _LOG_MAX_NS = 9.0   # 1e9 ns (1 s) and above → MAX_NOTE_S
 PAN_RANGE = _DEFAULT_SETTINGS.pan_range
+MAX_CONTEXT_VOICES = 8
 
 
 class Instrument(IntEnum):
@@ -87,10 +88,26 @@ def notes_at(trace: Trace, t_ns: int,
                      for s in trace.spans_at(t_ns))
 
 
+def context_gain(settings: SoundSettings, n: int) -> float:
+    """Gain for each of a chord's n >= 1 voices. Keeps a chord from growing
+    louder in step with its size; voices on the same pitch still add up
+    louder than one."""
+    return settings.volume * settings.context_level / math.sqrt(n)
+
+
 def gesture_at(trace: Trace, focused: Span,
                settings: SoundSettings = _DEFAULT_SETTINGS) -> Gesture:
-    context = frozenset(
-        note_for_span(s, trace, settings) for s in trace.spans
-        if s.span_id != focused.span_id
-        and s.start_ns < focused.end_ns and focused.start_ns < s.end_ns)
+    """The focused note plus up to MAX_CONTEXT_VOICES overlapping spans:
+    those sharing the most time with it, then earliest start, then span ID."""
+    def rank(s: Span) -> tuple[int, int, str]:
+        overlap = min(s.end_ns, focused.end_ns) - max(s.start_ns, focused.start_ns)
+        return -overlap, s.start_ns, s.span_id
+
+    overlapping = sorted(
+        (s for s in trace.spans
+         if s.span_id != focused.span_id
+         and s.start_ns < focused.end_ns and focused.start_ns < s.end_ns),
+        key=rank)
+    context = frozenset(note_for_span(s, trace, settings)
+                        for s in overlapping[:MAX_CONTEXT_VOICES])
     return Gesture(note=note_for_span(focused, trace, settings), context=context)
