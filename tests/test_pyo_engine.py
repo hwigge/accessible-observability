@@ -7,7 +7,7 @@ from accobs.sound import engine as engine_mod
 from accobs.settings import SoundSettings
 from accobs.sound.engine import (_RELEASE_HOLD_S, PyoEngine, SilentEngine,
                                  _select_output_device)
-from accobs.sound.mapping import Gesture, Instrument, Note
+from accobs.sound.mapping import Gesture, Instrument, Note, context_gain
 from fake_pyo import FakePyo, FakeServer
 
 
@@ -65,6 +65,19 @@ def test_play_gesture_one_shot_plus_context(engine_with_fake):
     assert "c" in engine._context                # context chord sustained
     engine.play(Gesture(note=make_note("g", freq=392.0), context=frozenset()))
     assert "c" not in engine._context            # previous context released
+
+
+def test_play_gives_each_context_voice_the_context_gain(fake_pyo):
+    settings = SoundSettings(volume=0.6, context_level=0.5)
+    engine = PyoEngine(settings)
+    chord = frozenset(make_note(f"c{i}", 220.0 + i) for i in range(4))
+
+    engine.play(Gesture(note=make_note("f", freq=293.66), context=chord))
+
+    verbs = [node for _, voice in engine._context.values()
+             for node in voice.nodes if node.kind == "Freeverb"]
+    assert [v.kwargs["mul"] for v in verbs] == pytest.approx(
+        [context_gain(settings, 4)] * 4)
 
 
 def test_update_releases_the_navigate_mode_context_chord(engine_with_fake):
@@ -266,7 +279,7 @@ def test_configure_clears_audio_and_applies_volume_and_context_level(
                         context=frozenset({make_note("context", 220.0)})))
     from fake_pyo import signal_gain
     outputs = [node for node in fake.created if node.outed]
-    assert signal_gain(outputs[-1]) == pytest.approx(0.15 ** 2 * 0.4 * 0.8)
+    assert signal_gain(outputs[-1]) == pytest.approx(0.15 * 0.4 * 0.8)
 
 
 def test_clear_releases_active_pools_and_retained_one_shots_without_shortening_tails(
@@ -506,6 +519,6 @@ def test_bump_preserves_excitation_and_scales_output_once(fake_pyo, volume):
     engine = PyoEngine(SoundSettings(volume=volume))
     engine.bump()
     assert [n.kwargs["mul"] for n in fake_pyo.created if n.kind == "Adsr"] == [
-        0.075, 0.075]
+        1.0, 0.075]                            # fixed exciter, then amp once
     assert [signal_gain(n) for n in fake_pyo.created if n.outed] == pytest.approx(
-        [0.005625 * volume])
+        [0.075 * volume])

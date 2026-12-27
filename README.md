@@ -82,8 +82,10 @@ same window:
 | `error-cascade` | A payment failure propagating through four services. | Press E through the error spans and follow the failure down the tree. |
 
 In Navigate mode, the focused span plays a one-shot note and the context chord
-contains spans whose time intervals overlap the focused span. The chord's
-membership therefore reflects trace interval overlap; it is not a timed
+contains up to eight spans whose time intervals overlap the focused span. When
+more overlap, the chord keeps the eight that share the most time with the
+focused span; ties go to the earlier start, then to the lower span ID. The
+chord's membership therefore reflects trace interval overlap; it is not a timed
 playback sequence. In Scrub mode, spans under the playhead are sustained while
 the cursor is inside their intervals.
 
@@ -119,7 +121,9 @@ sound` plays the currently focused span without its context chord. `Stop sound`
 releases active voices, including retained tails; release and reverb decay may
 continue briefly. Closing waits for any remaining envelope release tails,
 not the original note duration. Master volume scales each instrument output
-linearly; context level applies the same additional multiplier to context voices.
+linearly. Each of a chord's n voices plays at volume × context level ÷ √n. This
+keeps a chord from growing louder in step with its size; voices on the same
+pitch still add up louder than one.
 
 ## Keyboard flow
 
